@@ -30,3 +30,5 @@
 
 ## Modifications à valider
 Retours Synchronisation et Boutique, navigation vers la question du jour et largeur de grille revus. Tester la séquence complète sur iPhone et sur le Web.
+
+Quand j'essaie de payer ma serie mais trop chere je veux un petit message point insuffisant plutôt qu'une coche avec erreur lors de la restauration
