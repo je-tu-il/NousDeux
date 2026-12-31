@@ -1,49 +1,62 @@
 /**
  * ads.ts — Configuration Google Ads (Google AdMob pour Mobile & Google AdSense pour Web)
  *
- * IMPORTANT : En phase de test (développement local ou avant validation du compte Google),
- * conservez `isTestMode: true` pour éviter tout risque de suspension pour faux clics.
- * Dès que votre application est validée sur Google Play / App Store, passez `isTestMode: false`.
+ * Conformité AdMob / App Store / Google Play :
+ * - En production (`EXPO_PUBLIC_APP_ENV === 'production'`), `isTestMode` et `fallbackToTestAdsOnFail`
+ *   sont strictement désactivés : aucune annonce de test Google n'est jamais diffusée en production.
+ * - Les unités Interstitielles et Récompensées sont strictement séparées (jamais le même Unit ID).
+ * - Les interstitielles ne se déclenchent jamais immédiatement au lancement à froid (`allowColdLaunchInterstitial: false`).
  */
 
 import { Platform } from 'react-native';
+
+const IS_PRODUCTION = process.env.EXPO_PUBLIC_APP_ENV === 'production';
 
 export const GOOGLE_ADS_CONFIG = {
   // Activer ou désactiver globalement l'affichage des publicités
   enabled: true,
 
-  // Mode test (à passer à false en production une fois l'app validée sur les stores)
-  isTestMode: process.env.EXPO_PUBLIC_APP_ENV !== 'production',
+  // Mode test (strictement false en production)
+  isTestMode: !IS_PRODUCTION,
 
-  // Limite quotidienne de vidéos pour obtenir des pétales gratuits (3 ou 4 max)
+  // Limite quotidienne de vidéos pour obtenir des pétales gratuits (4 max)
   maxDailyRewardedVideos: 4,
 
   // Récompense en pétales offerte pour chaque vidéo
   rewardPetalsAmount: 15,
 
-  // Pub interstitielle courte au démarrage de l'application
+  // Pub interstitielle différée (jamais au cold launch : soumise au seuil de sessions & délai)
   enableAppLaunchAd: true,
 
-  // Bannières publicitaires en bas de page
+  // Politique AdMob : interdit d'afficher un interstitiel dès l'ouverture à froid
+  allowColdLaunchInterstitial: false,
+
+  // Seuil minimal de sessions complètes et délai après interaction avant interstitiel
+  appLaunchAdMinSessions: 3,
+  appLaunchAdDelayMs: 45000,
+
+  // Bannières publicitaires en bas de page (masquées automatiquement pour NousDeux+)
   enableBannerAds: true,
 
-  // Bascule automatique sur les annonces de test Google si les annonces réelles ne sont pas encore validées par AdMob
-  fallbackToTestAdsOnFail: true,
+  // Ne JAMAIS basculer sur les annonces de test Google en production (politique AdMob)
+  fallbackToTestAdsOnFail: !IS_PRODUCTION,
 
   // --- GOOGLE ADMOB (Application Android & iOS) ---
   admob: {
-    // Identifiants réels de production
+    // Identifiants réels de production (formats strictement séparés)
     production: {
-      bannerIos: 'ca-app-pub-3211840066693840/9565168205',
-      rewardedIos: 'ca-app-pub-3211840066693840/4223368307',
-      interstitialIos: 'ca-app-pub-3211840066693840/4223368307',
+      bannerIos: process.env.EXPO_PUBLIC_ADMOB_BANNER_IOS || 'ca-app-pub-3211840066693840/9565168205',
+      rewardedIos: process.env.EXPO_PUBLIC_ADMOB_REWARDED_IOS || 'ca-app-pub-3211840066693840/4223368307',
+      // ID interstitiel iOS dédié (distinct de rewardedIos — à renseigner via EXPO_PUBLIC_ADMOB_INTERSTITIAL_IOS)
+      interstitialIos: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_IOS || '',
 
-      bannerAndroid: 'ca-app-pub-3211840066693840/4550757080',
-      rewardedAndroid: 'ca-app-pub-3211840066693840/3237675418',
-      interstitialAndroid: 'ca-app-pub-3211840066693840/3237675418',
+      bannerAndroid: process.env.EXPO_PUBLIC_ADMOB_BANNER_ANDROID || 'ca-app-pub-3211840066693840/4550757080',
+      rewardedAndroid: process.env.EXPO_PUBLIC_ADMOB_REWARDED_ANDROID || 'ca-app-pub-3211840066693840/3237675418',
+      // ID interstitiel Android dédié (distinct de rewardedAndroid — à renseigner via EXPO_PUBLIC_ADMOB_INTERSTITIAL_ANDROID)
+      interstitialAndroid: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_ANDROID || '',
     },
 
-    // Identifiants officiels de test Google (sécurité en mode dev)
+    // Identifiants officiels de test Google (uniquement en mode dev/test)
     test: {
       bannerAndroid: 'ca-app-pub-3940256099942544/6300978111',
       bannerIos: 'ca-app-pub-3940256099942544/2934735716',
@@ -53,7 +66,7 @@ export const GOOGLE_ADS_CONFIG = {
       interstitialIos: 'ca-app-pub-3940256099942544/4411468910',
       appOpenAndroid: 'ca-app-pub-3940256099942544/9257395921',
       appOpenIos: 'ca-app-pub-3940256099942544/5575463023',
-    }
+    },
   },
 
   // --- GOOGLE ADSENSE (Version Web) ---
@@ -61,9 +74,14 @@ export const GOOGLE_ADS_CONFIG = {
     // Identifiant éditeur AdSense du compte utilisateur
     publisherId: 'ca-pub-3211840066693840',
     // Identifiant du bloc d'annonces de votre site web
-    slotId: '1234567890',
+    slotId: process.env.EXPO_PUBLIC_ADSENSE_SLOT_ID || '1234567890',
   },
 };
+
+/** Autorise le fallback vers les annonces de test UNIQUEMENT hors production */
+export function canFallbackToTestAds(): boolean {
+  return Boolean(GOOGLE_ADS_CONFIG.isTestMode && GOOGLE_ADS_CONFIG.fallbackToTestAdsOnFail);
+}
 
 /** Renvoie l'ID d'unité publicitaire de bannière adapté à la plateforme active */
 export function getBannerAdUnitId(): string {
@@ -89,7 +107,7 @@ export function getRewardedAdUnitId(): string {
   return units.rewardedAndroid;
 }
 
-/** Renvoie l'ID d'unité publicitaire interstitielle (pub courte au lancement) */
+/** Renvoie l'ID d'unité publicitaire interstitielle dédié (vide si non configuré en production) */
 export function getInterstitialAdUnitId(): string {
   const units = GOOGLE_ADS_CONFIG.isTestMode
     ? GOOGLE_ADS_CONFIG.admob.test

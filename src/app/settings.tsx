@@ -6,9 +6,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { Link, router } from 'expo-router';
 import { arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { deleteUser, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithPopup, signOut } from 'firebase/auth';
-import { ArrowLeft, Camera, Check, CheckCircle2, Copy, FileText, HeartCrack, LogOut, Mail, Shield, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, Camera, Check, CheckCircle2, Copy, Crown, FileText, HeartCrack, LogOut, Mail, RotateCcw, Shield, Sparkles, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ImageBackground, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, ImageBackground, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInUp, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { isUserAdmin } from '@/constants/admins';
 import UIModal, { UIModalType } from '@/components/UIModal';
@@ -20,6 +20,15 @@ import { confirmAccountIdentity, deleteCoupleData } from '@/lib/account';
 import { clearEconomyCache } from '@/lib/economy';
 import { triggerHaptic } from '@/lib/haptics';
 import { sound } from '@/lib/sound';
+import {
+  getManageSubscriptionUrl,
+  NOUSDEUX_PLUS_BENEFITS,
+  NOUSDEUX_PLUS_PRODUCTS,
+  type NousDeuxPlanId,
+  purchaseSubscription,
+  restorePurchases,
+  SUBSCRIPTION_AUTO_RENEW_TERMS,
+} from '@/services/purchases';
 
 // Durée du debounce pour pseudo/age (ms)
 const DEBOUNCE_DELAY = 1000;
@@ -52,6 +61,7 @@ export default function SettingsScreen() {
   const [showDisconnectModal, setShowDisconnectModal] = useState(false);
   const [isAlone, setIsAlone] = useState(!store.uid || !store.partnerUid);
   const [copied, setCopied] = useState(false);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [authUid, setAuthUid] = useState(auth.currentUser?.uid ?? null);
   const [authReady, setAuthReady] = useState(Boolean(auth.currentUser));
 
@@ -366,6 +376,43 @@ export default function SettingsScreen() {
     setLoading(false);
   };
 
+  // ── Abonnement NousDeux+ & Restauration des achats ───────────────────────
+  const handleSubscribe = async (planId: NousDeuxPlanId) => {
+    if (purchaseBusy) return;
+    setPurchaseBusy(true);
+    try {
+      const res = await purchaseSubscription(planId, authUid || store.uid);
+      if (!res.cancelled) {
+        if (res.success) sound.success();
+        setModalState({
+          visible: true,
+          type: res.success ? 'success' : 'error',
+          title: res.success ? 'NousDeux+ activé' : 'Abonnement NousDeux+',
+          message: res.message,
+        });
+      }
+    } finally {
+      setPurchaseBusy(false);
+    }
+  };
+
+  const handleRestorePurchases = async () => {
+    if (purchaseBusy) return;
+    setPurchaseBusy(true);
+    try {
+      const res = await restorePurchases(authUid || store.uid);
+      if (res.success) sound.success();
+      setModalState({
+        visible: true,
+        type: res.success ? 'success' : 'error',
+        title: 'Restaurer les achats',
+        message: res.message,
+      });
+    } finally {
+      setPurchaseBusy(false);
+    }
+  };
+
   // ── Déconnexion (efface l'état local sans supprimer les données) ──────────
   const handleDisconnect = () => setShowDisconnectModal(true);
 
@@ -605,6 +652,123 @@ export default function SettingsScreen() {
                 </>
               )}
 
+            </View>
+          </View>
+
+          {/* NousDeux+ — Abonnement & Restauration des achats */}
+          <View style={styles.section}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>NousDeux+</Text>
+              <View style={{ backgroundColor: store.isPremium ? '#16A34A' : '#FF6A88', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 }}>
+                <Text style={{ color: 'white', fontSize: 11, fontWeight: '800' }}>
+                  {store.isPremium ? 'ACTIF' : 'SANS PUB'}
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.card, { backgroundColor: theme.glassBackground, borderColor: store.isPremium ? 'rgba(22,163,74,0.45)' : theme.cardBorder, gap: 14 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={[styles.supportIcon, { backgroundColor: 'rgba(255,106,136,0.18)' }]}>
+                  <Crown color="#FF6A88" size={22} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>
+                    {store.isPremium ? 'Ton espace couple est sans pub ✨' : 'Passe à NousDeux+'}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: store.isDarkMode ? '#D4B8B4' : '#6B5B59', marginTop: 2 }}>
+                    {store.isPremium
+                      ? `Offre active : ${NOUSDEUX_PLUS_PRODUCTS.find((p) => p.id === store.premiumPlan)?.title || 'NousDeux+'}`
+                      : 'Profite d’une expérience 100 % sans publicité et soutiens NousDeux.'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ gap: 6 }}>
+                {NOUSDEUX_PLUS_BENEFITS.map((benefit) => (
+                  <View key={benefit} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Sparkles color="#FF6A88" size={14} />
+                    <Text style={{ fontSize: 13, color: theme.text, flex: 1 }}>{benefit}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {!store.isPremium ? (
+                <View style={{ gap: 10 }}>
+                  {NOUSDEUX_PLUS_PRODUCTS.map((plan) => (
+                    <Pressable
+                      key={plan.id}
+                      disabled={purchaseBusy}
+                      onPress={() => {
+                        sound.tap();
+                        void handleSubscribe(plan.id);
+                      }}
+                      style={({ pressed }) => [
+                        styles.planCard,
+                        {
+                          borderColor: plan.billingPeriod === 'yearly' ? '#FF6A88' : theme.cardBorder,
+                          backgroundColor: store.isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.85)',
+                          opacity: pressed || purchaseBusy ? 0.78 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <Text style={{ fontSize: 15, fontWeight: '800', color: theme.text }}>{plan.title}</Text>
+                          {plan.badge ? (
+                            <View style={styles.planBadge}>
+                              <Text style={styles.planBadgeText}>{plan.badge}</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={{ fontSize: 12, color: store.isDarkMode ? '#C9B3AF' : '#6B5B59', marginTop: 2 }}>
+                          {plan.description}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 16, fontWeight: '900', color: '#FF6A88' }}>{plan.priceLabel}</Text>
+                        <Text style={{ fontSize: 11, color: store.isDarkMode ? '#C9B3AF' : '#6B5B59' }}>{plan.periodLabel}</Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.restoreButton,
+                    { borderColor: theme.cardBorder, opacity: pressed ? 0.8 : 1 },
+                  ]}
+                  onPress={() => {
+                    sound.tap();
+                    void Linking.openURL(getManageSubscriptionUrl()).catch(() => {});
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text }}>Gérer mon abonnement</Text>
+                </Pressable>
+              )}
+
+              <Pressable
+                disabled={purchaseBusy}
+                onPress={() => {
+                  sound.tap();
+                  void handleRestorePurchases();
+                }}
+                style={({ pressed }) => [
+                  styles.restoreButton,
+                  { borderColor: theme.cardBorder, opacity: pressed || purchaseBusy ? 0.75 : 1 },
+                ]}
+              >
+                {purchaseBusy ? (
+                  <ActivityIndicator size="small" color={theme.tint} />
+                ) : (
+                  <RotateCcw color={theme.tint} size={16} />
+                )}
+                <Text style={{ fontSize: 14, fontWeight: '700', color: theme.tint }}>
+                  Restaurer les achats
+                </Text>
+              </Pressable>
+
+              <Text style={{ fontSize: 11, lineHeight: 16, color: store.isDarkMode ? '#B8A4A0' : '#7A6A68' }}>
+                {SUBSCRIPTION_AUTO_RENEW_TERMS}
+              </Text>
             </View>
           </View>
 
@@ -992,4 +1156,34 @@ const getStyles = (theme: any, windowWidth: number = 400) => StyleSheet.create({
   supportIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   supportTitle: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
   supportSub: { fontSize: 13, color: theme.tabIconDefault },
+  planCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
+  planBadge: {
+    backgroundColor: 'rgba(255,106,136,0.16)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  planBadgeText: {
+    color: '#FF6A88',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  restoreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
 });

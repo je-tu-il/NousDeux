@@ -50,6 +50,14 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
+    if (authReady) {
+      import('@/services/purchases')
+        .then(({ syncEntitlementWithStore }) => syncEntitlementWithStore(uid))
+        .catch(() => {});
+    }
+  }, [authReady, uid]);
+
+  useEffect(() => {
     if (authReady && Platform.OS !== 'web') {
       import('@/lib/widgets')
         .then(({ syncWidgetData }) => syncWidgetData({}))

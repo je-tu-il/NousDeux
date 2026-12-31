@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { GOOGLE_ADS_CONFIG, getBannerAdUnitId } from '../constants/ads';
+import { GOOGLE_ADS_CONFIG, canFallbackToTestAds, getBannerAdUnitId } from '../constants/ads';
 import { Colors } from '../constants/Colors';
 import { useOnboardingStore } from '../store/onboardingStore';
 
@@ -10,6 +10,7 @@ interface GoogleAdBannerProps {
 
 export default function GoogleAdBanner({ style }: GoogleAdBannerProps) {
   const isDarkMode = useOnboardingStore((s) => s.isDarkMode);
+  const isPremium = useOnboardingStore((s) => s.isPremium);
   const theme = isDarkMode ? Colors.dark : Colors.light;
   const [adError, setAdError] = useState(false);
   const [useFallbackTest, setUseFallbackTest] = useState(false);
@@ -17,7 +18,7 @@ export default function GoogleAdBanner({ style }: GoogleAdBannerProps) {
 
   // Initialisation AdSense côté Web
   useEffect(() => {
-    if (Platform.OS === 'web' && GOOGLE_ADS_CONFIG.enabled && !GOOGLE_ADS_CONFIG.isTestMode) {
+    if (!isPremium && Platform.OS === 'web' && GOOGLE_ADS_CONFIG.enabled && !GOOGLE_ADS_CONFIG.isTestMode) {
       try {
         if (typeof window !== 'undefined') {
           ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({});
@@ -26,9 +27,9 @@ export default function GoogleAdBanner({ style }: GoogleAdBannerProps) {
         console.warn('AdSense push error:', err);
       }
     }
-  }, []);
+  }, [isPremium]);
 
-  if (!GOOGLE_ADS_CONFIG.enabled || !(GOOGLE_ADS_CONFIG as any).enableBannerAds || adError) {
+  if (isPremium || !GOOGLE_ADS_CONFIG.enabled || !(GOOGLE_ADS_CONFIG as any).enableBannerAds || adError) {
     return null;
   }
 
@@ -87,7 +88,7 @@ export default function GoogleAdBanner({ style }: GoogleAdBannerProps) {
           requestOptions={{ requestNonPersonalizedAdsOnly: true }}
           onAdFailedToLoad={(err: any) => {
             console.warn('AdMob banner load error with unitId', activeUnitId, err);
-            if (!useFallbackTest && activeUnitId !== testUnitId) {
+            if (canFallbackToTestAds() && !useFallbackTest && activeUnitId !== testUnitId) {
               setUseFallbackTest(true);
             } else {
               setAdError(true);

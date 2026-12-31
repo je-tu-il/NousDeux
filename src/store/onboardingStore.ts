@@ -25,6 +25,10 @@ interface OnboardingState {
   selectedBorder: string;
   selectedTag: string;
   selectedWidget: string;
+  // Statut abonnement NousDeux+ (IAP / StoreKit 2 / Google Play Billing)
+  isPremium: boolean;
+  premiumPlan: string | null;
+  premiumExpiresAt: string | null;
 
   setUid: (uid: string | null) => void;
   setPseudo: (pseudo: string) => void;
@@ -41,6 +45,7 @@ interface OnboardingState {
   setAvatarConfig: (config: AvatarConfig) => void;
   setSelectedCosmetics: (bg: string, border: string, tag: string) => void;
   setSelectedWidget: (widgetId: string) => void;
+  setPremiumStatus: (isPremium: boolean, plan?: string | null, expiresAt?: string | null) => void;
   resetSession: () => void;
 }
 
@@ -65,6 +70,9 @@ export const useOnboardingStore = create<OnboardingState>()(
       selectedBorder: 'border_none',
       selectedTag: '',
       selectedWidget: 'widget_default',
+      isPremium: false,
+      premiumPlan: null,
+      premiumExpiresAt: null,
 
       setUid: (uid) =>
         set((state) => {
@@ -88,6 +96,9 @@ export const useOnboardingStore = create<OnboardingState>()(
               partnerPseudo: '',
               partnerAvatar: null,
               isSynced: false,
+              isPremium: false,
+              premiumPlan: null,
+              premiumExpiresAt: null,
             };
           }
           return { uid };
@@ -106,6 +117,8 @@ export const useOnboardingStore = create<OnboardingState>()(
       setAvatarConfig: (config) => set({ avatarConfig: config }),
       setSelectedCosmetics: (bg, border, tag) => set({ selectedBackground: bg, selectedBorder: border, selectedTag: tag }),
       setSelectedWidget: (widgetId) => set({ selectedWidget: widgetId }),
+      setPremiumStatus: (isPremium, plan = null, expiresAt = null) =>
+        set({ isPremium, premiumPlan: isPremium ? plan : null, premiumExpiresAt: isPremium ? expiresAt : null }),
       resetSession: () => {
         try {
           clearEconomyCache();
@@ -127,6 +140,9 @@ export const useOnboardingStore = create<OnboardingState>()(
           selectedBorder: 'border_none',
           selectedTag: '',
           selectedWidget: 'widget_default',
+          isPremium: false,
+          premiumPlan: null,
+          premiumExpiresAt: null,
         });
       },
     }),

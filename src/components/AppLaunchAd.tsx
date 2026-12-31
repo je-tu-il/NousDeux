@@ -1,21 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Heart, Sparkles, X } from 'lucide-react-native';
-import { GOOGLE_ADS_CONFIG, getInterstitialAdUnitId } from '../constants/ads';
+import { Heart, X } from 'lucide-react-native';
+import { GOOGLE_ADS_CONFIG, canFallbackToTestAds, getInterstitialAdUnitId } from '../constants/ads';
 import { useSegments } from 'expo-router';
 import { Colors } from '../constants/Colors';
 import { useOnboardingStore } from '../store/onboardingStore';
 
-// Flag en mémoire de session : affiche la publicité courte UNIQUEMENT une seule fois au lancement de l'application
+// Flag en mémoire de session : évite tout déclenchement multiple
 let hasShownLaunchAdThisSession = false;
+const SESSION_COUNT_KEY = 'nousdeux_ad_session_count_v1';
 
-export default function AppLaunchAd() {
+interface AppLaunchAdProps {
+  /** Déclenchement autorisé uniquement après une interaction explicite (jamais au cold launch) */
+  enabled?: boolean;
+}
+
+export default function AppLaunchAd({ enabled = false }: AppLaunchAdProps) {
   const store = useOnboardingStore();
   const segments = useSegments();
   const isDarkMode = store.isDarkMode;
+  const isPremium = store.isPremium;
   const theme = isDarkMode ? Colors.dark : Colors.light;
 
-  // Pas de pub au démarrage si toujours en cours d'onboarding (nom, âge, login...)
+  // Pas de pub si abonné NousDeux+ ou si toujours en cours d'onboarding
   const isOnboarding = segments[0] === 'onboarding';
   const isSyncComplete = Boolean(
     store.uid &&
@@ -26,87 +34,145 @@ export default function AppLaunchAd() {
 
   const [visible, setVisible] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(3);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (!GOOGLE_ADS_CONFIG.enabled || !GOOGLE_ADS_CONFIG.enableAppLaunchAd || hasShownLaunchAdThisSession) {
-      return;
-    }
-
-    if (!isSyncComplete) {
-      return;
-    }
-
-    hasShownLaunchAdThisSession = true;
-
-    // Tentative de chargement interstitiel natif (AdMob Mobile)
-    let InterstitialAd: any = null;
-    let AdEventType: any = null;
-    try {
-      const mobileAds = require('react-native-google-mobile-ads');
-      InterstitialAd = mobileAds.InterstitialAd;
-      AdEventType = mobileAds.AdEventType;
-    } catch {
-      InterstitialAd = null;
-    }
-
-    if (InterstitialAd && AdEventType) {
-      const primaryUnitId = getInterstitialAdUnitId();
-      const testUnitId = Platform.OS === 'ios'
-        ? GOOGLE_ADS_CONFIG.admob.test.interstitialIos
-        : GOOGLE_ADS_CONFIG.admob.test.interstitialAndroid;
-
-      const loadAndShowInterstitial = (unitId: string, isFallback: boolean) => {
-        try {
-          const interstitial = InterstitialAd.createForAdRequest(unitId, {
-            requestNonPersonalizedAdsOnly: true,
-          });
-
-          interstitial.addAdEventListener(AdEventType.LOADED, () => {
-            interstitial.show();
-          });
-
-          interstitial.addAdEventListener(AdEventType.ERROR, (err: any) => {
-            console.warn('Native interstitial ad error with unitId', unitId, err);
-            if (!isFallback && unitId !== testUnitId) {
-              loadAndShowInterstitial(testUnitId, true);
-            }
-          });
-
-          interstitial.load();
-        } catch (err) {
-          console.warn('Native interstitial ad load failed:', err);
-          if (!isFallback && unitId !== testUnitId) {
-            loadAndShowInterstitial(testUnitId, true);
-          }
-        }
-      };
-
-      loadAndShowInterstitial(primaryUnitId, false);
-      return;
-    }
-
-    // Affichage court d'ouverture (mode test / web / dev)
-    if (!GOOGLE_ADS_CONFIG.isTestMode) {
-      return;
-    }
-
-    const showTimer = setTimeout(() => setVisible(true), 0);
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setVisible(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => { clearTimeout(showTimer); clearInterval(interval); };
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
+  useEffect(() => {
+    // Conformité AdMob :
+    // 1. Jamais de pub pour les abonnés NousDeux+ (`isPremium`)
+    // 2. Jamais d'interstitiel immédiat au lancement à froid (`allowColdLaunchInterstitial: false` + `enabled` requis)
+    // 3. Jamais pendant l'onboarding ou avant synchronisation complète
+    if (
+      isPremium ||
+      !GOOGLE_ADS_CONFIG.enabled ||
+      !GOOGLE_ADS_CONFIG.enableAppLaunchAd ||
+      hasShownLaunchAdThisSession ||
+      !isSyncComplete
+    ) {
+      return;
+    }
+
+    if (!GOOGLE_ADS_CONFIG.allowColdLaunchInterstitial && !enabled) {
+      // Incrémente simplement le compteur de sessions sans afficher d'interstitiel au démarrage à froid
+      AsyncStorage.getItem(SESSION_COUNT_KEY)
+        .then((raw) => {
+          const next = (parseInt(raw || '0', 10) || 0) + 1;
+          return AsyncStorage.setItem(SESSION_COUNT_KEY, String(next));
+        })
+        .catch(() => {});
+      return;
+    }
+
+    let delayTimer: ReturnType<typeof setTimeout> | null = null;
+    let countdownInterval: ReturnType<typeof setInterval> | null = null;
+
+    const runGatedInterstitial = async () => {
+      try {
+        const rawCount = await AsyncStorage.getItem(SESSION_COUNT_KEY);
+        const sessionCount = parseInt(rawCount || '0', 10) || 0;
+        if (sessionCount < GOOGLE_ADS_CONFIG.appLaunchAdMinSessions) {
+          return;
+        }
+      } catch {
+        return;
+      }
+
+      if (!mountedRef.current || hasShownLaunchAdThisSession || useOnboardingStore.getState().isPremium) {
+        return;
+      }
+
+      const primaryUnitId = getInterstitialAdUnitId();
+      if (!primaryUnitId) {
+        // Aucun Unit ID interstitiel dédié configuré en production : ne rien afficher
+        return;
+      }
+
+      hasShownLaunchAdThisSession = true;
+
+      // Tentative de chargement interstitiel natif (AdMob Mobile)
+      let InterstitialAd: any = null;
+      let AdEventType: any = null;
+      try {
+        const mobileAds = require('react-native-google-mobile-ads');
+        InterstitialAd = mobileAds.InterstitialAd;
+        AdEventType = mobileAds.AdEventType;
+      } catch {
+        InterstitialAd = null;
+      }
+
+      if (InterstitialAd && AdEventType) {
+        const testUnitId = Platform.OS === 'ios'
+          ? GOOGLE_ADS_CONFIG.admob.test.interstitialIos
+          : GOOGLE_ADS_CONFIG.admob.test.interstitialAndroid;
+
+        const loadAndShowInterstitial = (unitId: string, isFallback: boolean) => {
+          try {
+            const interstitial = InterstitialAd.createForAdRequest(unitId, {
+              requestNonPersonalizedAdsOnly: true,
+            });
+
+            interstitial.addAdEventListener(AdEventType.LOADED, () => {
+              if (!useOnboardingStore.getState().isPremium) {
+                interstitial.show();
+              }
+            });
+
+            interstitial.addAdEventListener(AdEventType.ERROR, (err: any) => {
+              console.warn('Native interstitial ad error with unitId', unitId, err);
+              if (canFallbackToTestAds() && !isFallback && unitId !== testUnitId) {
+                loadAndShowInterstitial(testUnitId, true);
+              }
+            });
+
+            interstitial.load();
+          } catch (err) {
+            console.warn('Native interstitial ad load failed:', err);
+            if (canFallbackToTestAds() && !isFallback && unitId !== testUnitId) {
+              loadAndShowInterstitial(testUnitId, true);
+            }
+          }
+        };
+
+        loadAndShowInterstitial(primaryUnitId, false);
+        return;
+      }
+
+      // Affichage court uniquement en mode test/dev explicite
+      if (!GOOGLE_ADS_CONFIG.isTestMode) {
+        return;
+      }
+
+      setVisible(true);
+      countdownInterval = setInterval(() => {
+        setSecondsLeft((prev) => {
+          if (prev <= 1) {
+            if (countdownInterval) clearInterval(countdownInterval);
+            setVisible(false);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    };
+
+    delayTimer = setTimeout(() => {
+      void runGatedInterstitial();
+    }, GOOGLE_ADS_CONFIG.appLaunchAdDelayMs);
+
+    return () => {
+      if (delayTimer) clearTimeout(delayTimer);
+      if (countdownInterval) clearInterval(countdownInterval);
+    };
+  }, [enabled, isPremium, isSyncComplete]);
+
   if (isOnboarding || !isSyncComplete) return null;
-  if (!visible) return null;
+  if (isPremium || !visible) return null;
 
   return (
     <Modal visible={visible} transparent animationType="fade">
@@ -124,7 +190,7 @@ export default function AppLaunchAd() {
 
           <Text style={[styles.title, { color: theme.text }]}>NousDeux</Text>
           <Text style={[styles.subtitle, { color: theme.text, opacity: 0.7 }]}>
-            Bienvenue ! Annonce sponsorisée de démarrage
+            Annonce sponsorisée
           </Text>
 
           <View style={styles.adBox}>
@@ -133,7 +199,7 @@ export default function AppLaunchAd() {
             </View>
             <ActivityIndicator size="small" color="#FF6A88" style={{ marginVertical: 8 }} />
             <Text style={{ fontSize: 11, color: theme.text, opacity: 0.5, fontStyle: 'italic' }}>
-              Format interstitiel court d’ouverture
+              Format interstitiel de transition
             </Text>
           </View>
 
@@ -147,7 +213,7 @@ export default function AppLaunchAd() {
             accessibilityState={{ disabled: secondsLeft > 0 }}
           >
             <Text style={styles.actionBtnText}>
-              {secondsLeft > 0 ? `Passer (${secondsLeft}s)` : 'Accéder à NousDeux'}
+              {secondsLeft > 0 ? `Passer (${secondsLeft}s)` : 'Continuer'}
             </Text>
           </Pressable>
         </View>

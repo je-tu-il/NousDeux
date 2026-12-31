@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { CheckCircle2, Film, Sparkles } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { GOOGLE_ADS_CONFIG, getRewardedAdUnitId } from '../constants/ads';
+import { GOOGLE_ADS_CONFIG, canFallbackToTestAds, getRewardedAdUnitId } from '../constants/ads';
 import { Colors } from '../constants/Colors';
 import { awardBonusPetals } from '../lib/economy';
 import { useOnboardingStore } from '../store/onboardingStore';
@@ -108,7 +108,7 @@ export default function RewardedAdButton({ coupleId, onRewardEarned }: RewardedA
 
           // Timeout de sécurité : si la pub ne charge pas en 10s, avertir sans créditer
           adTimeout = setTimeout(() => {
-            if (!hasTriedFallback && unitId !== testUnitId) {
+            if (canFallbackToTestAds() && !hasTriedFallback && unitId !== testUnitId) {
               hasTriedFallback = true;
               loadAndShowRewarded(testUnitId);
               return;
@@ -127,7 +127,7 @@ export default function RewardedAdButton({ coupleId, onRewardEarned }: RewardedA
           rewarded.addAdEventListener(errorEvent, (err: any) => {
             if (adTimeout) clearTimeout(adTimeout);
             console.warn('AdMob rewarded ad error with unitId', unitId, err);
-            if (!hasTriedFallback && unitId !== testUnitId) {
+            if (canFallbackToTestAds() && !hasTriedFallback && unitId !== testUnitId) {
               hasTriedFallback = true;
               loadAndShowRewarded(testUnitId);
             } else {
@@ -153,7 +153,7 @@ export default function RewardedAdButton({ coupleId, onRewardEarned }: RewardedA
         } catch (err) {
           if (adTimeout) clearTimeout(adTimeout);
           console.warn('Native rewarded ad exception:', err);
-          if (!hasTriedFallback && unitId !== testUnitId) {
+          if (canFallbackToTestAds() && !hasTriedFallback && unitId !== testUnitId) {
             hasTriedFallback = true;
             loadAndShowRewarded(testUnitId);
           } else {
