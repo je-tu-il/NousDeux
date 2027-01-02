@@ -11,6 +11,7 @@ import { useOnboardingStore } from '../store/onboardingStore';
 interface RewardedAdButtonProps {
   coupleId?: string | null;
   onRewardEarned?: (petals: number) => void;
+  style?: any;
 }
 
 function getTodayKey(coupleId: string): string {
@@ -19,7 +20,7 @@ function getTodayKey(coupleId: string): string {
   return `rewarded_ads_${coupleId}_${dateStr}`;
 }
 
-export default function RewardedAdButton({ coupleId, onRewardEarned }: RewardedAdButtonProps) {
+export default function RewardedAdButton({ coupleId, onRewardEarned, style }: RewardedAdButtonProps) {
   const store = useOnboardingStore();
   const isDarkMode = store.isDarkMode;
   const theme = isDarkMode ? Colors.dark : Colors.light;
@@ -180,6 +181,7 @@ export default function RewardedAdButton({ coupleId, onRewardEarned }: RewardedA
         style={({ pressed }) => [
           styles.cardContainer,
           { opacity: pressed || isLoading ? 0.85 : isLimitReached ? 0.6 : 1 },
+          style,
         ]}
         onPress={handlePress}
         disabled={isLoading || isLimitReached}
@@ -261,8 +263,7 @@ export default function RewardedAdButton({ coupleId, onRewardEarned }: RewardedA
 
 const styles = StyleSheet.create({
   cardContainer: {
-    marginHorizontal: 16,
-    marginBottom: 12,
+    width: '100%',
     borderRadius: 16,
     overflow: 'hidden',
   },

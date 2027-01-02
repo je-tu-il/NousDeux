@@ -122,7 +122,17 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (authReady && Platform.OS !== 'web') {
-      import('@/lib/notifications').then(({ initBackgroundSync, scheduleDailyReminders, checkPartnerAnswerAndSync }) => {
+      let removeNotifListeners: (() => void) | null = null;
+      let cancelled = false;
+
+      import('@/lib/notifications').then(({
+        initBackgroundSync,
+        scheduleDailyReminders,
+        checkPartnerAnswerAndSync,
+        registerPartnerNotificationListeners,
+      }) => {
+        if (cancelled) return;
+        removeNotifListeners = registerPartnerNotificationListeners();
         initBackgroundSync().catch(() => {});
         if (uid) {
           scheduleDailyReminders().catch(() => {});
@@ -140,6 +150,8 @@ export default function RootLayout() {
       });
 
       return () => {
+        cancelled = true;
+        removeNotifListeners?.();
         subscription.remove();
       };
     }

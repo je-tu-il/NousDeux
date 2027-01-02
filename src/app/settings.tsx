@@ -12,7 +12,8 @@ import { ActivityIndicator, Alert, Image, ImageBackground, Keyboard, Linking, Mo
 import Animated, { Easing, FadeIn, FadeInUp, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { isUserAdmin } from '@/constants/admins';
 import UIModal, { UIModalType } from '@/components/UIModal';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AvatarPickerModal from '@/components/AvatarPickerModal';
 import { takePhotoWithCamera, pickImageFromGallery } from '@/lib/avatarPicker';
 import { useTopInset } from '@/hooks/useTopInset';
@@ -38,6 +39,7 @@ export default function SettingsScreen() {
   const store = useOnboardingStore((state) => state);
   const { width: windowWidth } = useWindowDimensions();
   const topInset = useTopInset();
+  const insets = useSafeAreaInsets();
   // ✅ FIX CRITIQUE : utiliser le bon thème selon isDarkMode
   const theme = store.isDarkMode ? Colors.dark : Colors.light;
   const styles = getStyles(theme, windowWidth);
@@ -169,7 +171,7 @@ export default function SettingsScreen() {
           visible: true,
           type: 'permission',
           title: 'Accès appareil photo requis',
-          message: "Nous avons besoin de la permission d'accès à votre appareil photo pour vous prendre en photo.",
+          message: "Nous avons besoin de la permission d'accès à ton appareil photo pour prendre une photo de profil.",
         });
       }
       return;
@@ -185,7 +187,7 @@ export default function SettingsScreen() {
           visible: true,
           type: 'permission',
           title: 'Accès photos requis',
-          message: "Nous avons besoin de la permission d'accès à vos photos pour changer votre photo de profil.",
+          message: "Nous avons besoin de la permission d'accès à tes photos pour changer ta photo de profil.",
         });
       }
       return;
@@ -254,7 +256,7 @@ export default function SettingsScreen() {
         visible: true,
         type: 'error',
         title: 'Erreur',
-        message: error.message || 'Impossible de vous désynchroniser pour le moment.',
+        message: error.message || 'Impossible de te désynchroniser pour le moment.',
       });
       setLoading(false);
     }
@@ -448,6 +450,9 @@ export default function SettingsScreen() {
     ? require('../../assets/images/optimized/nousdeux_dark_background.jpg')
     : require('../../assets/images/optimized/nousdeux_warm_background.jpg');
   const bgImage = getCosmeticImage(bgCosmetic, store.isDarkMode) || defaultBg;
+  const scrollFadeEdgeColor = store.isDarkMode ? 'rgba(26, 20, 19, 0.78)' : 'rgba(255, 245, 242, 0.85)';
+  const scrollFadeTransparent = store.isDarkMode ? 'rgba(26, 20, 19, 0)' : 'rgba(255, 245, 242, 0)';
+  const scrollBottomPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 16) + 32;
 
   return (
     <ImageBackground source={bgImage} style={styles.container} resizeMode="cover" imageStyle={{ objectPosition: windowWidth < 600 ? 'center bottom' : 'center' } as any}>
@@ -459,7 +464,7 @@ export default function SettingsScreen() {
         <View style={[styles.headerFixedContainer, { paddingTop: topInset + 8 }]}>
           <View style={styles.header}>
             <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace('/dashboard')} style={styles.backButton}>
-              <ArrowLeft color={theme.text} size={28} />
+              <ArrowLeft color={theme.text} size={24} />
             </Pressable>
             <Text style={[styles.title, { color: theme.text }]}>Paramètres</Text>
 
@@ -481,7 +486,12 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        <ScrollView style={styles.safeArea} contentContainerStyle={{ paddingBottom: 60, paddingTop: 10 }} showsVerticalScrollIndicator={false}>
+        <View style={styles.scrollViewport}>
+          <ScrollView
+            style={styles.safeArea}
+            contentContainerStyle={{ paddingTop: 12, paddingBottom: scrollBottomPadding }}
+            showsVerticalScrollIndicator={false}
+          >
 
           {/* Formulaire Profil */}
           <View style={styles.section}>
@@ -501,73 +511,89 @@ export default function SettingsScreen() {
                   <Image source={{ uri: avatar }} style={styles.avatarImage} />
                 ) : (
                   <View style={styles.avatarPlaceholder}>
-                    <Camera color={theme.tint} size={30} />
+                    <Camera color={theme.tint} size={28} />
                   </View>
                 )}
                 {/* Badge "modifier" */}
                 <View style={[styles.cameraOverlay, { backgroundColor: theme.tint }]}>
-                  <Camera color="white" size={14} />
+                  <Camera color="white" size={13} />
                 </View>
               </Pressable>
 
-              <Text style={[styles.changePhotoText, { color: store.isDarkMode ? '#FFB8AD' : '#E05A47' }]}>
-                Appuie pour changer
-              </Text>
+              <Pressable
+                onPress={() => {
+                  sound.tap();
+                  setAvatarPickerVisible(true);
+                }}
+                hitSlop={8}
+              >
+                <Text style={[styles.changePhotoText, { color: store.isDarkMode ? '#FFB8AD' : '#C94D5C' }]}>
+                  Changer la photo
+                </Text>
+              </Pressable>
 
               {(auth.currentUser?.email || (auth.currentUser?.providerData?.[0]?.email)) && (
-                <View style={{ marginTop: 8, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, backgroundColor: store.isDarkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)' }}>
+                <View style={{ marginTop: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 12, backgroundColor: store.isDarkMode ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.05)' }}>
                   <Text style={{ fontSize: 13, color: store.isDarkMode ? '#E0D0CE' : '#5A4B49', fontWeight: '600' }}>
                     Compte : <Text style={{ fontWeight: '800', color: theme.text }}>{auth.currentUser?.email || auth.currentUser?.providerData?.[0]?.email}</Text>
                   </Text>
                 </View>
               )}
 
-              <View style={{ width: '100%', marginTop: 20 }}>
+              <View style={styles.profileFields}>
 
                 {/* Pseudo — autosave après 1s sans frappe */}
-                <Text style={[styles.label, { color: theme.text }]}>Pseudo</Text>
-                <TextInput
-                  style={[styles.input, { color: theme.text }]}
-                  value={pseudo}
-                  onChangeText={handlePseudoChange}
-                  maxLength={MAX_PSEUDO_LENGTH}
-                  placeholder="Ton pseudo"
-                  placeholderTextColor={store.isDarkMode ? '#888' : '#A99693'}
-                  returnKeyType="done"
-                  onSubmitEditing={submitPseudo}
-                  onKeyPress={(e) => {
-                    if (e.nativeEvent.key === 'Enter') {
-                      submitPseudo();
-                    }
-                  }}
-                />
-                <Text style={[styles.inputHint, { color: store.isDarkMode ? '#B8A4A0' : '#8A7A78' }]}>
-                  {pseudo.length}/{MAX_PSEUDO_LENGTH} caractères maximum
-                </Text>
+                <View style={styles.fieldGroup}>
+                  <View style={styles.fieldHeader}>
+                    <Text style={[styles.label, { color: theme.text }]}>Pseudo</Text>
+                    <Text style={[styles.inputCounter, { color: store.isDarkMode ? '#B8A4A0' : '#7A6A68' }]}>
+                      {pseudo.length}/{MAX_PSEUDO_LENGTH}
+                    </Text>
+                  </View>
+                  <TextInput
+                    style={[styles.input, { color: theme.text }]}
+                    value={pseudo}
+                    onChangeText={handlePseudoChange}
+                    maxLength={MAX_PSEUDO_LENGTH}
+                    placeholder="Ton pseudo"
+                    placeholderTextColor={store.isDarkMode ? '#888' : '#A99693'}
+                    returnKeyType="done"
+                    onSubmitEditing={submitPseudo}
+                    onKeyPress={(e) => {
+                      if (e.nativeEvent.key === 'Enter') {
+                        submitPseudo();
+                      }
+                    }}
+                  />
+                </View>
 
                 {/* Âge — autosave après 1s sans frappe */}
-                <Text style={[styles.label, { color: theme.text }]}>Âge</Text>
-                <TextInput
-                  style={[styles.input, { color: theme.text }]}
-                  value={age}
-                  onChangeText={handleAgeChange}
-                  keyboardType="numeric"
-                  placeholder="Ton âge"
-                  placeholderTextColor={store.isDarkMode ? '#888' : '#A99693'}
-                  returnKeyType="done"
-                  onSubmitEditing={submitAge}
-                  onKeyPress={(e) => {
-                    if (e.nativeEvent.key === 'Enter') {
-                      submitAge();
-                    }
-                  }}
-                />
+                <View style={styles.fieldGroupLast}>
+                  <View style={styles.fieldHeader}>
+                    <Text style={[styles.label, { color: theme.text }]}>Âge</Text>
+                  </View>
+                  <TextInput
+                    style={[styles.input, { color: theme.text }]}
+                    value={age}
+                    onChangeText={handleAgeChange}
+                    keyboardType="numeric"
+                    placeholder="Ton âge"
+                    placeholderTextColor={store.isDarkMode ? '#888' : '#A99693'}
+                    returnKeyType="done"
+                    onSubmitEditing={submitAge}
+                    onKeyPress={(e) => {
+                      if (e.nativeEvent.key === 'Enter') {
+                        submitAge();
+                      }
+                    }}
+                  />
+                </View>
 
                 {isAlone && (
-                  <View style={{ marginTop: 25, width: '100%', alignItems: 'center' }}>
+                  <View style={{ marginTop: 18, width: '100%', alignItems: 'center' }}>
                     {store.myCode ? (
                       <View style={styles.codeBox}>
-                        <Text style={[styles.label, { color: theme.text, textAlign: 'center', marginBottom: 15 }]}>
+                        <Text style={[styles.label, { color: theme.text, textAlign: 'center', marginBottom: 12, marginLeft: 0 }]}>
                           Ton code de partage
                         </Text>
                         <Pressable
@@ -657,7 +683,7 @@ export default function SettingsScreen() {
 
           {/* NousDeux+ — Abonnement & Restauration des achats */}
           <View style={styles.section}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <View style={styles.sectionHeaderRow}>
               <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>NousDeux+</Text>
               <View style={{ backgroundColor: store.isPremium ? '#16A34A' : '#FF6A88', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 }}>
                 <Text style={{ color: 'white', fontSize: 11, fontWeight: '800' }}>
@@ -774,7 +800,7 @@ export default function SettingsScreen() {
 
           {/* Widgets Écran d’accueil */}
           <View style={styles.section}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <View style={styles.sectionHeaderRow}>
               <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>Widgets Écran d’accueil</Text>
               <View style={{ backgroundColor: theme.tint, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 }}>
                 <Text style={{ color: 'white', fontSize: 11, fontWeight: '800' }}>NOUVEAU</Text>
@@ -847,14 +873,25 @@ export default function SettingsScreen() {
           {/* Zone Danger */}
           <View style={styles.section}>
 
-            <Text style={[styles.sectionTitle, { color: 'red' }]}>Zone Danger</Text>
+            <Text style={[styles.sectionTitle, { color: store.isDarkMode ? '#FCA5A5' : '#B91C1C', borderColor: store.isDarkMode ? 'rgba(248,113,113,0.35)' : 'rgba(220,38,38,0.28)' }]}>
+              Zone Danger
+            </Text>
 
-            <View style={[styles.card, { backgroundColor: 'rgba(255,200,200,0.7)', borderColor: 'red' }]}>
+            <View
+              style={[
+                styles.card,
+                styles.dangerCard,
+                {
+                  backgroundColor: store.isDarkMode ? 'rgba(69, 20, 24, 0.92)' : 'rgba(254, 242, 242, 0.96)',
+                  borderColor: store.isDarkMode ? 'rgba(248, 113, 113, 0.42)' : 'rgba(220, 38, 38, 0.34)',
+                },
+              ]}
+            >
 
               {!isAlone && (
                 <>
                   <View style={styles.dangerItem}>
-                    <Text style={{ color: '#444', marginBottom: 15, textAlign: 'center' }}>
+                    <Text style={[styles.dangerDesc, { color: store.isDarkMode ? '#F5D0D0' : '#5C2323' }]}>
                       En quittant le couple, vous serez désynchronisés. Ton partenaire sera archivé pour conserver vos succès.
                     </Text>
                     <Pressable
@@ -865,27 +902,27 @@ export default function SettingsScreen() {
                       }}
                       disabled={loading}
                     >
-                      <HeartCrack color="white" size={20} />
+                      <HeartCrack color="white" size={19} />
                       <Text style={styles.dangerButtonText}>Quitter le couple</Text>
                     </Pressable>
                   </View>
-                  <View style={styles.divider} />
+                  <View style={[styles.divider, { backgroundColor: store.isDarkMode ? 'rgba(248,113,113,0.22)' : 'rgba(185,28,28,0.16)' }]} />
                 </>
               )}
 
               <View style={styles.dangerItem}>
-                <Text style={{ color: '#444', marginBottom: 15, textAlign: 'center' }}>
+                <Text style={[styles.dangerDesc, { color: store.isDarkMode ? '#F5D0D0' : '#5C2323' }]}>
                   Cette action supprimera définitivement toutes tes données personnelles et tes réponses (conformément au RGPD).
                 </Text>
                 <Pressable
-                  style={({ pressed }) => [styles.dangerButton, { backgroundColor: '#8B0000', opacity: pressed || loading ? 0.8 : 1 }]}
+                  style={({ pressed }) => [styles.dangerButton, { backgroundColor: '#991B1B', shadowColor: '#991B1B', opacity: pressed || loading ? 0.8 : 1 }]}
                   onPress={() => {
                     sound.tap();
                     setShowDeleteModal(true);
                   }}
                   disabled={loading}
                 >
-                  <Trash2 color="white" size={20} />
+                  <Trash2 color="white" size={19} />
                   <Text style={styles.dangerButtonText}>Supprimer le compte</Text>
                 </Pressable>
               </View>
@@ -893,7 +930,7 @@ export default function SettingsScreen() {
           </View>
 
           {/* Liens légaux */}
-          <View style={[styles.section, { alignItems: 'center', gap: 12 }]}>
+          <View style={[styles.section, { alignItems: 'center', gap: 10, marginBottom: 0 }]}>
             <View style={{
               backgroundColor: store.isDarkMode ? 'rgba(32, 22, 22, 0.90)' : 'rgba(255, 255, 255, 0.92)',
               paddingHorizontal: 14,
@@ -924,12 +961,23 @@ export default function SettingsScreen() {
               borderRadius: 12,
               borderWidth: 1,
               borderColor: store.isDarkMode ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 154, 139, 0.25)',
-              marginTop: 10,
+              marginTop: 6,
             }}>
               <Text style={{ color: store.isDarkMode ? '#D4B8B4' : '#6B5B59', fontSize: 11, fontWeight: '600' }}>NousDeux v1.0.0 — © 2026</Text>
             </View>
           </View>
-        </ScrollView>
+          </ScrollView>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[scrollFadeEdgeColor, scrollFadeTransparent]}
+            style={styles.topScrollFade}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[scrollFadeTransparent, scrollFadeEdgeColor]}
+            style={styles.bottomScrollFade}
+          />
+        </View>
       </View>
 
       <AvatarPickerModal
@@ -1041,119 +1089,170 @@ function SoundToggle({ isEnabled, onToggle, theme, styles }: { isEnabled: boolea
 
 // ── Styles adaptés au thème ───────────────────────────────────────────────────
 const getStyles = (theme: any, windowWidth: number = 400) => StyleSheet.create({
-  dividerLight: { height: 1, backgroundColor: 'rgba(120,90,100,0.12)', marginVertical: 16 },
+  dividerLight: { height: 1, backgroundColor: 'rgba(120,90,100,0.12)', marginVertical: 0 },
   container: { flex: 1, width: '100%', height: '100%', minHeight: 0, backgroundColor: 'transparent' },
   bgImage: { position: 'absolute', width: '100%', height: '100%', top: 0, left: 0, right: 0, bottom: 0, zIndex: -1 },
   headerFixedContainer: {
     width: '100%',
     maxWidth: windowWidth >= 700 ? 680 : 500,
     alignSelf: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     zIndex: 10,
   },
-  safeArea: { flex: 1, paddingHorizontal: 20, paddingTop: 10, width: '100%', maxWidth: windowWidth >= 700 ? 680 : 500, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.glassBackground, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 24, fontWeight: '800' },
-  saveIndicator: { width: 110, alignItems: 'flex-end' },
+  scrollViewport: {
+    flex: 1,
+    width: '100%',
+    maxWidth: windowWidth >= 700 ? 680 : 500,
+    alignSelf: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  topScrollFade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 16,
+    zIndex: 5,
+  },
+  bottomScrollFade: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 18,
+    zIndex: 5,
+  },
+  safeArea: { flex: 1, paddingHorizontal: 16, width: '100%' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10 },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.glassBackground, borderWidth: 1, borderColor: theme.cardBorder, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 22, fontWeight: '800' },
+  saveIndicator: { width: 104, alignItems: 'flex-end' },
   saveChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,154,139,0.12)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
   saveChipText: { fontSize: 12, fontWeight: '600' },
-  section: { marginBottom: 30 },
+  section: { marginBottom: 20 },
+  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
-    marginBottom: 12,
-    marginLeft: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
     alignSelf: 'flex-start',
     backgroundColor: theme.glassBackground,
     borderWidth: 1,
     borderColor: theme.cardBorder,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
   },
   card: {
-    padding: 20,
-    borderRadius: 24,
-    borderWidth: 1.5,
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1,
     backgroundColor: theme.cardGlass || theme.glassBackground,
     borderColor: theme.cardBorder,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  label: { fontSize: 14, fontWeight: '700', marginBottom: 8, marginLeft: 5 },
+  profileFields: { width: '100%', marginTop: 16 },
+  fieldGroup: { width: '100%', marginBottom: 14 },
+  fieldGroupLast: { width: '100%', marginBottom: 0 },
+  fieldHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    paddingHorizontal: 4,
+  },
+  label: { fontSize: 14, fontWeight: '700' },
+  inputCounter: { fontSize: 12, fontWeight: '600' },
   input: {
-    height: 50,
-    borderRadius: 15,
-    paddingHorizontal: 15,
+    height: 48,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     paddingVertical: 0,
     textAlignVertical: 'center',
     includeFontPadding: false,
     fontSize: 16,
-    marginBottom: 20,
     borderWidth: 1.5,
     borderColor: theme.cardBorder,
     backgroundColor: theme.glassBackground,
     color: theme.text,
   },
-  inputHint: { alignSelf: 'flex-end', fontSize: 12, marginTop: -14, marginBottom: 14, fontWeight: '600' },
-  avatarWrapper: { width: 110, height: 110, borderRadius: 55, borderWidth: 3, overflow: 'visible', marginBottom: 6, position: 'relative' },
-  avatarImage: { width: 110, height: 110, borderRadius: 55 },
-  avatarPlaceholder: { width: 110, height: 110, borderRadius: 55, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.glassBackground },
-  cameraOverlay: { position: 'absolute', bottom: 4, right: 4, width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: 'white' },
-  changePhotoText: { color: theme.tint, fontSize: 13, marginBottom: 6, fontWeight: '700' },
-  actionButton: { flexDirection: 'row', height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10, paddingHorizontal: 20, width: '100%' },
+  avatarWrapper: { width: 96, height: 96, borderRadius: 48, borderWidth: 3, overflow: 'visible', marginBottom: 8, position: 'relative' },
+  avatarImage: { width: 90, height: 90, borderRadius: 45 },
+  avatarPlaceholder: { width: 90, height: 90, borderRadius: 45, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.glassBackground },
+  cameraOverlay: { position: 'absolute', bottom: 2, right: 2, width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: 'white' },
+  changePhotoText: { color: theme.tint, fontSize: 13, marginBottom: 4, fontWeight: '700' },
+  actionButton: { flexDirection: 'row', height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 8, paddingHorizontal: 20, width: '100%' },
   actionButtonText: { color: 'white', fontSize: 15, fontWeight: 'bold' },
-  dangerItem: { paddingVertical: 10 },
-  divider: { height: 1, backgroundColor: 'rgba(255,0,0,0.1)', marginVertical: 15 },
-  dangerButton: { flexDirection: 'row', height: 50, borderRadius: 25, backgroundColor: '#FF3B30', alignItems: 'center', justifyContent: 'center', gap: 10, shadowColor: '#FF3B30', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.3, shadowRadius: 10, width: '100%', maxWidth: 300, alignSelf: 'center' },
-  dangerButtonText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
+  dangerCard: { padding: 20, gap: 16, borderWidth: 1.5 },
+  dangerItem: { gap: 14, paddingVertical: 2 },
+  dangerDesc: { fontSize: 13.5, lineHeight: 20, textAlign: 'center', fontWeight: '500', paddingHorizontal: 4 },
+  divider: { height: 1, backgroundColor: 'rgba(185,28,28,0.16)', marginVertical: 2 },
+  dangerButton: {
+    flexDirection: 'row',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 20,
+    shadowColor: '#DC2626',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 2,
+    width: '100%',
+  },
+  dangerButtonText: { color: 'white', fontSize: 15, fontWeight: '800' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContent: { width: '100%', maxWidth: 400, backgroundColor: theme.card, padding: 30, borderRadius: 30, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.2, shadowRadius: 20, elevation: 10 },
-  modalTitle: { fontSize: 24, fontWeight: '900', color: theme.text, textAlign: 'center', marginBottom: 15 },
-  modalText: { fontSize: 16, color: theme.text, textAlign: 'center', marginBottom: 30, opacity: 0.8, lineHeight: 24 },
-  modalActions: { flexDirection: 'row', gap: 15 },
-  modalCancel: { flex: 1, height: 50, borderRadius: 25, backgroundColor: theme.glassBackground, justifyContent: 'center', alignItems: 'center' },
-  modalCancelText: { fontSize: 16, fontWeight: 'bold', color: theme.text },
-  modalConfirm: { flex: 1, height: 50, borderRadius: 25, backgroundColor: '#FF3B30', justifyContent: 'center', alignItems: 'center', shadowColor: '#FF3B30', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.3, shadowRadius: 10 },
-  modalConfirmText: { fontSize: 16, fontWeight: 'bold', color: 'white' },
+  modalContent: { width: '100%', maxWidth: 400, backgroundColor: theme.card, padding: 26, borderRadius: 26, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.16, shadowRadius: 16, elevation: 8 },
+  modalTitle: { fontSize: 22, fontWeight: '900', color: theme.text, textAlign: 'center', marginBottom: 12 },
+  modalText: { fontSize: 15, color: theme.text, textAlign: 'center', marginBottom: 24, opacity: 0.85, lineHeight: 22 },
+  modalActions: { flexDirection: 'row', gap: 12 },
+  modalCancel: { flex: 1, height: 48, borderRadius: 16, backgroundColor: theme.glassBackground, justifyContent: 'center', alignItems: 'center' },
+  modalCancelText: { fontSize: 15, fontWeight: 'bold', color: theme.text },
+  modalConfirm: { flex: 1, height: 48, borderRadius: 16, backgroundColor: '#DC2626', justifyContent: 'center', alignItems: 'center', shadowColor: '#DC2626', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.22, shadowRadius: 6, elevation: 2 },
+  modalConfirmText: { fontSize: 15, fontWeight: 'bold', color: 'white' },
   codeBox: { width: '100%', alignItems: 'center' },
-  codeDisplay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, borderWidth: 1.5, borderStyle: 'solid', paddingHorizontal: 20, paddingVertical: 14, borderRadius: 20, maxWidth: '100%' },
+  codeDisplay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, borderWidth: 1.5, borderStyle: 'solid', paddingHorizontal: 20, paddingVertical: 14, borderRadius: 18, maxWidth: '100%' },
   codeText: { fontSize: 26, fontWeight: '900', letterSpacing: 6, textAlign: 'center' },
   disconnectButton: {
-    flexDirection: 'row', height: 50, borderRadius: 25,
-    backgroundColor: '#FF8C00',
+    flexDirection: 'row', height: 50, borderRadius: 16,
+    backgroundColor: '#D97706',
     alignItems: 'center', justifyContent: 'center', gap: 10,
-    shadowColor: '#FF8C00', shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.3, shadowRadius: 10, width: '100%', maxWidth: 300, alignSelf: 'center',
+    shadowColor: '#D97706', shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2, shadowRadius: 6, elevation: 2,
+    width: '100%',
   },
-  disconnectText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
+  disconnectText: { color: 'white', fontSize: 15, fontWeight: '800' },
   legalLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingVertical: 10,
     paddingHorizontal: 18,
-    borderRadius: 20,
-    borderWidth: 1.5,
+    borderRadius: 16,
+    borderWidth: 1,
     borderColor: theme.cardBorder,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
   },
   legalLinkText: { fontSize: 13, fontWeight: '700' },
-  supportRow: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 10 },
-  supportIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  supportRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 0 },
+  supportIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   supportTitle: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
   supportSub: { fontSize: 13, color: theme.tabIconDefault },
   planCard: {

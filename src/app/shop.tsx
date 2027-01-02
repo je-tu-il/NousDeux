@@ -10,7 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { ArrowLeft, Check, Lock } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -25,6 +25,7 @@ import {
     View,
     useWindowDimensions
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CoinWallet from '../components/CoinWallet';
 import UIModal, { UIModalType } from '../components/UIModal';
 import { useTopInset } from '@/hooks/useTopInset';
@@ -70,6 +71,7 @@ function canShowPurchase(item: Cosmetic, streak: number): boolean {
 }
 
 type TabType = 'backgrounds' | 'borders' | 'tags' | 'widgets';
+type GridItem = Cosmetic | { id: string; __spacer: true };
 
 const TAB_DATA: Record<TabType, Cosmetic[]> = {
   backgrounds: BACKGROUNDS,
@@ -85,8 +87,10 @@ export default function ShopScreen() {
   const store = useOnboardingStore((state) => state);
   const { width: windowWidth } = useWindowDimensions();
   const topInset = useTopInset();
+  const insets = useSafeAreaInsets();
   const theme = store.isDarkMode ? Colors.dark : Colors.light;
   const styles = getStyles(theme);
+  const numColumns = windowWidth >= 768 ? 3 : 2;
   const background = getCosmeticById(store.selectedBackground);
   const backgroundSource = getCosmeticImage(background, store.isDarkMode) || (store.isDarkMode
     ? require('../../assets/images/optimized/nousdeux_dark_background.jpg')
@@ -222,7 +226,11 @@ export default function ShopScreen() {
 
   // —— Rendu d'un item ————————————————————————————————————————————————————
 
-  const renderItemCard = ({ item }: { item: Cosmetic }) => {
+  const renderItemCard = ({ item }: { item: GridItem }) => {
+    if ('__spacer' in item) {
+      return <View style={styles.cardSpacer} pointerEvents="none" />;
+    }
+
     const streak     = wallet?.streak ?? 0;
     const isEquipped = 
       (item.type === 'background' && (userProfile?.selectedBackground === item.id || store.selectedBackground === item.id)) ||
@@ -242,6 +250,7 @@ export default function ShopScreen() {
     const canBuy     = canShowPurchase(item, streak);
     const price      = getPrice(item.unlock);
     const isLocked   = !owned && !canBuy;
+    const isCrownBorder = item.id === 'bd_shop_8';
 
     const bgColors   = item.type === 'background' ? parseGradientColors(item.preview) : ['#F5F5F5', '#ECECEC'];
     const previewImage = item.type === 'background' ? getCosmeticImage(item, store.isDarkMode) : item.image;
@@ -291,7 +300,7 @@ export default function ShopScreen() {
           styles.card, 
           isLocked && styles.cardLocked, 
           owned && { backgroundColor: 'rgba(34, 197, 94, 0.05)', borderColor: 'rgba(34, 197, 94, 0.3)', borderWidth: 2 },
-          isEquipped && { borderColor: '#4CAF50', borderWidth: 3 },
+          isEquipped && { borderColor: '#4CAF50', borderWidth: 2.5 },
           { opacity: pressed ? 0.88 : 1 }
         ]}
       >
@@ -306,27 +315,40 @@ export default function ShopScreen() {
           )}
           {item.type === 'border' && (
             <View style={styles.borderCardWrapper}>
-              <View style={styles.avatarMiniBase}>
-                {store.avatar ? (
-                  <Image source={{ uri: store.avatar }} style={{ width: '100%', height: '100%', borderRadius: 12 }} />
-                ) : (
-                  <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 18 }}>
-                    {(store.pseudo || 'M')[0]}
-                  </Text>
-                )}
-              </View>
               {item.image ? (
-                <View pointerEvents="none" style={styles.borderCardImageOverlay}>
-                  <Image source={item.image} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                <View style={[styles.borderStage, isCrownBorder && styles.borderStageCrown]}>
+                  <View style={[styles.avatarMiniBase, styles.avatarMiniFramed, isCrownBorder && styles.avatarMiniCrown]}>
+                    {store.avatar ? (
+                      <Image source={{ uri: store.avatar }} style={styles.avatarMiniImage} resizeMode="cover" />
+                    ) : (
+                      <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 18 }}>
+                        {(store.pseudo || 'M')[0]}
+                      </Text>
+                    )}
+                  </View>
+                  <View pointerEvents="none" style={styles.borderCardImageOverlay}>
+                    <Image source={item.image} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                  </View>
                 </View>
               ) : (
-                <View 
-                  pointerEvents="none" 
-                  style={[
-                    styles.borderCardCssOverlay,
-                    { borderColor: parseGradientColors(item.preview)[0] || '#FF9A8B' },
-                  ]} 
-                />
+                <>
+                  <View style={styles.avatarMiniBase}>
+                    {store.avatar ? (
+                      <Image source={{ uri: store.avatar }} style={styles.avatarMiniImage} resizeMode="cover" />
+                    ) : (
+                      <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 18 }}>
+                        {(store.pseudo || 'M')[0]}
+                      </Text>
+                    )}
+                  </View>
+                  <View 
+                    pointerEvents="none" 
+                    style={[
+                      styles.borderCardCssOverlay,
+                      { borderColor: parseGradientColors(item.preview)[0] || '#FF9A8B' },
+                    ]} 
+                  />
+                </>
               )}
             </View>
           )}
@@ -349,13 +371,13 @@ export default function ShopScreen() {
           )}
 
           {isLocked && (
-            <View style={styles.lockOverlay}>
-              <Lock color="#FFFFFF" size={22} />
+            <View style={styles.lockBadge} pointerEvents="none">
+              <Lock color="#FFFFFF" size={13} />
             </View>
           )}
           {isEquipped && (
-            <View style={styles.ownedOverlay}>
-              <Check color="#FFFFFF" size={18} />
+            <View style={styles.ownedOverlay} pointerEvents="none">
+              <Check color="#FFFFFF" size={15} />
             </View>
           )}
         </View>
@@ -414,6 +436,18 @@ export default function ShopScreen() {
   };
 
   const currentData = TAB_DATA[activeTab];
+  const gridData = useMemo<GridItem[]>(() => {
+    const remainder = currentData.length % numColumns;
+    if (remainder === 0) return currentData;
+    const spacers: GridItem[] = Array.from({ length: numColumns - remainder }, (_, idx) => ({
+      id: `__spacer_${activeTab}_${idx}`,
+      __spacer: true,
+    }));
+    return [...currentData, ...spacers];
+  }, [activeTab, currentData, numColumns]);
+
+  const scrollFadeEdgeColor = store.isDarkMode ? 'rgba(26, 20, 19, 0.82)' : 'rgba(255, 245, 242, 0.88)';
+  const scrollFadeTransparent = store.isDarkMode ? 'rgba(26, 20, 19, 0)' : 'rgba(255, 245, 242, 0)';
 
   return (
     <ImageBackground source={backgroundSource} style={styles.root} resizeMode="cover" imageStyle={{ objectPosition: windowWidth < 600 ? 'center bottom' : 'center' } as any}>
@@ -453,20 +487,23 @@ export default function ShopScreen() {
           ))}
         </View>
 
-        {/* Grille avec header défilant (pub + bannière widget qui descendent avec les cartes) */}
-        <FlatList
-          key={`${activeTab}_${windowWidth >= 768 ? 3 : 2}`}
-          data={currentData}
-          keyExtractor={item => item.id}
-          renderItem={renderItemCard}
-          numColumns={windowWidth >= 768 ? 3 : 2}
-          contentContainerStyle={styles.listContent}
-          columnWrapperStyle={styles.row}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            <View style={{ paddingTop: 8, paddingBottom: 4 }}>
-              {/* Bouton Publicité Récompensée (+15 Pétales) qui défile avec l'interface */}
-              <View style={{ marginBottom: 12, marginHorizontal: 4 }}>
+        {/* Grille avec fondu propre en haut et en bas pour éviter les coupures nettes au scroll */}
+        <View style={styles.listViewport}>
+          <FlatList
+            key={`${activeTab}_${numColumns}`}
+            data={gridData}
+            keyExtractor={item => item.id}
+            renderItem={renderItemCard}
+            numColumns={numColumns}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: store.isPremium ? Math.max(insets.bottom, 16) + 24 : 24 },
+            ]}
+            columnWrapperStyle={styles.row}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              <View style={styles.listHeader}>
+                {/* Bouton Publicité Récompensée (+15 Pétales) aligné avec la grille */}
                 <RewardedAdButton
                   coupleId={coupleId}
                   onRewardEarned={() => {
@@ -475,39 +512,45 @@ export default function ShopScreen() {
                     }
                   }}
                 />
-              </View>
 
-              {Platform.OS !== 'web' && activeTab === 'widgets' && (
-                <Pressable
-                  onPress={() => {
-                    sound.tap();
-                    router.push('/widgets');
-                  }}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    backgroundColor: theme.tint,
-                    paddingHorizontal: 16,
-                    paddingVertical: 14,
-                    borderRadius: 16,
-                    marginBottom: 14,
-                    marginHorizontal: 4,
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={{ fontSize: 18 }}>📱</Text>
-                    <Text style={{ color: 'white', fontWeight: '800', fontSize: 13 }}>
-                      Personnaliser mes widgets en direct ›
-                    </Text>
-                  </View>
-                  <Text style={{ color: 'white', fontWeight: '900', fontSize: 14 }}>Voir</Text>
-                </Pressable>
-              )}
-            </View>
-          }
-          ListFooterComponent={<GoogleAdBanner style={{ marginVertical: 16 }} />}
-        />
+                {Platform.OS !== 'web' && activeTab === 'widgets' && (
+                  <Pressable
+                    onPress={() => {
+                      sound.tap();
+                      router.push('/widgets');
+                    }}
+                    style={[styles.widgetsBannerBtn, { backgroundColor: theme.tint }]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={{ fontSize: 18 }}>📱</Text>
+                      <Text style={{ color: 'white', fontWeight: '800', fontSize: 13 }}>
+                        Personnaliser mes widgets en direct ›
+                      </Text>
+                    </View>
+                    <Text style={{ color: 'white', fontWeight: '900', fontSize: 14 }}>Voir</Text>
+                  </Pressable>
+                )}
+              </View>
+            }
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[scrollFadeEdgeColor, scrollFadeTransparent]}
+            style={styles.topScrollFade}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[scrollFadeTransparent, scrollFadeEdgeColor]}
+            style={styles.bottomScrollFade}
+          />
+        </View>
+
+        {/* Bannière publicitaire ancrée en pleine largeur avec marge de sécurité système */}
+        {!store.isPremium && (
+          <View style={styles.bottomAdWrapper}>
+            <GoogleAdBanner respectBottomInset={true} />
+          </View>
+        )}
       </View>
 
       {/* Modal confirmation achat */}
@@ -533,20 +576,50 @@ export default function ShopScreen() {
                   )
                 )}
                 {selectedItem.type === 'border' && (
-                  <View style={{ width: 140, height: 140, justifyContent: 'center', alignItems: 'center', position: 'relative' }}>
-                    <View style={{ width: 90, height: 90, borderRadius: 18, overflow: 'hidden', backgroundColor: '#FF9A8B', justifyContent: 'center', alignItems: 'center' }}>
-                      {store.avatar ? (
-                        <Image source={{ uri: store.avatar }} style={{ width: '100%', height: '100%' }} />
-                      ) : (
-                        <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 34 }}>{(store.pseudo || 'M')[0]}</Text>
-                      )}
-                    </View>
+                  <View style={{ width: 148, height: 148, justifyContent: 'center', alignItems: 'center', position: 'relative' }}>
                     {selectedItem.image ? (
-                      <View pointerEvents="none" style={{ position: 'absolute', width: 130, height: 130, justifyContent: 'center', alignItems: 'center', zIndex: 2 }}>
-                        <Image source={selectedItem.image} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                      <View
+                        style={{
+                          width: selectedItem.id === 'bd_shop_8' ? 128 : 136,
+                          height: selectedItem.id === 'bd_shop_8' ? 128 : 136,
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                          position: 'relative',
+                          transform: selectedItem.id === 'bd_shop_8' ? [{ translateY: 8 }] : undefined,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: '52%',
+                            height: selectedItem.id === 'bd_shop_8' ? '49%' : '52%',
+                            borderRadius: 6,
+                            overflow: 'hidden',
+                            backgroundColor: '#FF9A8B',
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                          }}
+                        >
+                          {store.avatar ? (
+                            <Image source={{ uri: store.avatar }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                          ) : (
+                            <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 30 }}>{(store.pseudo || 'M')[0]}</Text>
+                          )}
+                        </View>
+                        <View pointerEvents="none" style={{ position: 'absolute', width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', zIndex: 2 }}>
+                          <Image source={selectedItem.image} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                        </View>
                       </View>
                     ) : (
-                      <View pointerEvents="none" style={{ position: 'absolute', width: 90, height: 90, borderRadius: 18, borderWidth: 3.5, borderStyle: 'solid', borderColor: parseGradientColors(selectedItem.preview)[0] || '#FF9A8B', zIndex: 2 }} />
+                      <>
+                        <View style={{ width: 92, height: 92, borderRadius: 18, overflow: 'hidden', backgroundColor: '#FF9A8B', justifyContent: 'center', alignItems: 'center' }}>
+                          {store.avatar ? (
+                            <Image source={{ uri: store.avatar }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                          ) : (
+                            <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 34 }}>{(store.pseudo || 'M')[0]}</Text>
+                          )}
+                        </View>
+                        <View pointerEvents="none" style={{ position: 'absolute', width: 92, height: 92, borderRadius: 18, borderWidth: 3.5, borderStyle: 'solid', borderColor: parseGradientColors(selectedItem.preview)[0] || '#FF9A8B', zIndex: 2 }} />
+                      </>
                     )}
                   </View>
                 )}
@@ -724,28 +797,76 @@ const getStyles = (theme: any) => StyleSheet.create({
   tabText:       { color: theme.tabIconDefault, fontWeight: '700', fontSize: 13 },
   tabTextActive: { color: '#FF9A8B', fontWeight: '900' },
 
-  listContent: {
-    padding: 12, paddingBottom: 40,
-    maxWidth: 860, width: '100%', alignSelf: 'center',
+  listViewport: {
+    flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
   },
-  row: { justifyContent: 'space-between', paddingHorizontal: 2, marginBottom: 12 },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
+    maxWidth: 860,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  listHeader: {
+    gap: 12,
+    marginBottom: 12,
+  },
+  widgetsBannerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 16,
+  },
+  topScrollFade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 16,
+    zIndex: 5,
+  },
+  bottomScrollFade: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 16,
+    zIndex: 5,
+  },
+  bottomAdWrapper: {
+    width: '100%',
+    backgroundColor: theme.card,
+    borderTopWidth: 1,
+    borderTopColor: theme.cardBorder,
+  },
+  row: { gap: 12, marginBottom: 12 },
 
   card: {
     flex: 1,
-    marginHorizontal: 5,
     backgroundColor: theme.card,
     borderRadius: 16,
     padding: 10,
     alignItems: 'center',
-    shadowColor: '#FF9A8B',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
     elevation: 2,
     borderWidth: 1,
     borderColor: theme.cardBorder,
   },
-  cardLocked: { opacity: 0.65 },
+  cardSpacer: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  cardLocked: {
+    borderColor: theme.cardBorder,
+  },
 
   previewContainer: {
     width: '100%', aspectRatio: 1,
@@ -762,50 +883,92 @@ const getStyles = (theme: any) => StyleSheet.create({
     alignItems: 'center',
     position: 'relative',
   },
+  borderStage: {
+    width: '90%',
+    height: '90%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  borderStageCrown: {
+    width: '84%',
+    height: '84%',
+    transform: [{ translateY: 6 }],
+  },
   avatarMiniBase: {
-    width: '68%',
-    height: '68%',
-    borderRadius: 20,
+    width: '66%',
+    height: '66%',
+    borderRadius: 18,
     backgroundColor: '#FF9A8B',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
   },
+  avatarMiniFramed: {
+    width: '52%',
+    height: '52%',
+    borderRadius: 5,
+  },
+  avatarMiniCrown: {
+    height: '49%',
+    borderRadius: 4,
+  },
+  avatarMiniImage: {
+    width: '100%',
+    height: '100%',
+  },
   borderCardImageOverlay: {
     position: 'absolute',
-    width: '96%',
-    height: '96%',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 2,
   },
   borderCardCssOverlay: {
     position: 'absolute',
-    width: '74%',
-    height: '74%',
-    borderRadius: 22,
-    borderWidth: 4,
+    width: '66%',
+    height: '66%',
+    borderRadius: 18,
+    borderWidth: 3.5,
     borderStyle: 'solid',
     zIndex: 2,
   },
   tagPreviewBox: { 
     alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8,
     backgroundColor: theme.glassBackground, borderRadius: 16,
-    shadowColor: '#FF9A8B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 4, elevation: 2
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2
   },
   tagEmoji:     { fontSize: 26 },
   tagName:      { fontSize: 12, fontWeight: '800', color: '#FF6A88', textAlign: 'center' },
 
-  lockOverlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    justifyContent: 'center', alignItems: 'center',
+  lockBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(20, 20, 26, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 4,
   },
   ownedOverlay: {
-    position: 'absolute', top: 6, right: 6,
+    position: 'absolute',
+    top: 6,
+    right: 6,
     backgroundColor: '#22c55e',
-    width: 24, height: 24, borderRadius: 12,
-    justifyContent: 'center', alignItems: 'center',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 4,
   },
 
   itemName: {

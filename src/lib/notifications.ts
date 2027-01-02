@@ -24,13 +24,133 @@ export const KEY_BOTH_ANSWERED_DATE = '@nousdeux_both_answered_date';
 export const KEY_PARTNER_NOTIFIED_DATE = '@nousdeux_partner_answered_notified_date';
 export const BACKGROUND_PARTNER_SYNC_TASK = 'nousdeux-background-partner-sync';
 
+// Verrous synchrones en mémoire pour empêcher les doublons concurrents
+// (ex: _layout + dashboard + Daylink + AppState + push distant simultanés).
+const notifiedPartnerDates = new Set<string>();
+const pendingPartnerNotifyLocks = new Map<string, Promise<boolean>>();
+let activePartnerSyncPromise: Promise<boolean> | null = null;
+
+function isPartnerAnsweredNotificationPayload(content: any): boolean {
+  const data = content?.data as Record<string, any> | undefined;
+  const title = typeof content?.title === 'string' ? content.title : '';
+  return data?.type === 'partner-answered' || title.includes('Ton amour a répondu');
+}
+
+/**
+ * Marque la notification de réponse partenaire comme déjà traitée pour une date donnée
+ * (synchrone en mémoire + persisté dans AsyncStorage).
+ */
+export async function markPartnerAnsweredNotified(dateKey: string = getLocalDateKey()): Promise<void> {
+  notifiedPartnerDates.add(dateKey);
+  try {
+    await AsyncStorage.setItem(KEY_PARTNER_NOTIFIED_DATE, dateKey);
+  } catch {}
+}
+
+/**
+ * Vérifie si une notification (push distant ou locale) "Ton amour a répondu" a déjà
+ * été reçue/affichée/ouverte aujourd'hui pour éviter tout doublon local après un push.
+ */
+async function hasPartnerNotificationAlreadyDelivered(dateKey: string): Promise<boolean> {
+  if (notifiedPartnerDates.has(dateKey)) return true;
+
+  try {
+    const stored = await AsyncStorage.getItem(KEY_PARTNER_NOTIFIED_DATE);
+    if (stored === dateKey) {
+      notifiedPartnerDates.add(dateKey);
+      return true;
+    }
+  } catch {}
+
+  if (Platform.OS === 'web') return false;
+
+  try {
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    const alreadyPresented = presented.some((n) => {
+      if (!isPartnerAnsweredNotificationPayload(n.request?.content)) return false;
+      const payloadDate = (n.request?.content?.data as any)?.dateKey;
+      if (typeof payloadDate === 'string') return payloadDate === dateKey;
+      if (typeof n.date === 'number') {
+        const ms = n.date < 1e12 ? n.date * 1000 : n.date;
+        const d = new Date(ms);
+        const notifKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        return notifKey === dateKey;
+      }
+      return true;
+    });
+    if (alreadyPresented) {
+      await markPartnerAnsweredNotified(dateKey);
+      return true;
+    }
+  } catch {}
+
+  try {
+    const lastResponse = await Notifications.getLastNotificationResponseAsync();
+    const lastNotif = lastResponse?.notification;
+    if (lastNotif && isPartnerAnsweredNotificationPayload(lastNotif.request?.content)) {
+      const payloadDate = (lastNotif.request?.content?.data as any)?.dateKey;
+      if (payloadDate === dateKey) {
+        await markPartnerAnsweredNotified(dateKey);
+        return true;
+      }
+      if (!payloadDate && typeof lastNotif.date === 'number') {
+        const ms = lastNotif.date < 1e12 ? lastNotif.date * 1000 : lastNotif.date;
+        const d = new Date(ms);
+        const notifKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (notifKey === dateKey) {
+          await markPartnerAnsweredNotified(dateKey);
+          return true;
+        }
+      }
+    }
+  } catch {}
+
+  return false;
+}
+
+/**
+ * Écoute les pushs reçus/ouverts afin d'enregistrer immédiatement qu'une alerte
+ * "Ton amour a répondu" a déjà été délivrée aujourd'hui.
+ */
+export function registerPartnerNotificationListeners(): () => void {
+  if (Platform.OS === 'web') return () => {};
+  const recordIfPartnerAnswer = (notification: Notifications.Notification | undefined) => {
+    if (!notification) return;
+    const content = notification.request?.content;
+    if (!isPartnerAnsweredNotificationPayload(content)) return;
+    const payloadDate = (content?.data as any)?.dateKey;
+    const dateKey = typeof payloadDate === 'string' ? payloadDate : getLocalDateKey();
+    void markPartnerAnsweredNotified(dateKey);
+  };
+
+  const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+    recordIfPartnerAnswer(notification);
+  });
+  const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+    recordIfPartnerAnswer(response.notification);
+  });
+
+  return () => {
+    receivedSub.remove();
+    responseSub.remove();
+  };
+}
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const content = notification?.request?.content;
+    if (isPartnerAnsweredNotificationPayload(content)) {
+      const payloadDate = (content?.data as any)?.dateKey;
+      const dateKey = typeof payloadDate === 'string' ? payloadDate : getLocalDateKey();
+      void markPartnerAnsweredNotified(dateKey);
+    }
+    return {
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 export function getLocalDateKey(): string {
@@ -111,7 +231,11 @@ export async function sendPartnerAnswerPush(partnerUid: string, userPseudo: stri
         title: '💌 Ton amour a répondu !',
         body: `${userPseudo || 'Ton partenaire'} vient de répondre à la question du jour ! Découvre sa réponse ✨`,
         channelId: 'partner-alerts',
-        data: { url: '/dashboard' },
+        data: {
+          url: '/dashboard',
+          type: 'partner-answered',
+          dateKey: getLocalDateKey(),
+        },
       }),
     });
     const result = await response.json();
@@ -125,25 +249,55 @@ export async function sendPartnerAnswerPush(partnerUid: string, userPseudo: stri
 }
 
 /**
- * Déclenche une notification locale immédiate quand la réponse du partenaire est détectée
+ * Déclenche une notification locale immédiate quand la réponse du partenaire est détectée,
+ * avec verrou synchrone, vérification des pushs déjà reçus et identifiant unique par jour
+ * afin d'empêcher tout doublon (2-3 notifications d'un coup).
  */
-export async function triggerPartnerAnsweredNotification(partnerPseudo: string): Promise<void> {
-  if (Platform.OS === 'web') return;
-  try {
-    await configureAndroidChannel();
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: '💌 Ton amour a répondu !',
-        body: `${partnerPseudo || 'Ton partenaire'} vient de répondre à la question du jour ! Découvre sa réponse ✨`,
-        data: { url: '/dashboard' },
-        sound: 'default',
-        channelId: 'partner-alerts',
-      } as any,
-      trigger: null,
-    });
-  } catch (err) {
-    console.warn('[Notifications] triggerPartnerAnsweredNotification error:', err);
-  }
+export async function triggerPartnerAnsweredNotification(
+  partnerPseudo: string,
+  dateKey: string = getLocalDateKey(),
+): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  if (notifiedPartnerDates.has(dateKey)) return false;
+
+  const existingLock = pendingPartnerNotifyLocks.get(dateKey);
+  if (existingLock) return existingLock;
+
+  const task = (async (): Promise<boolean> => {
+    try {
+      const alreadyDelivered = await hasPartnerNotificationAlreadyDelivered(dateKey);
+      if (alreadyDelivered) return false;
+
+      // Marquer immédiatement en mémoire et en stockage avant de planifier la notif
+      await markPartnerAnsweredNotified(dateKey);
+
+      await configureAndroidChannel();
+      await Notifications.scheduleNotificationAsync({
+        identifier: `nousdeux-partner-answered-${dateKey}`,
+        content: {
+          title: '💌 Ton amour a répondu !',
+          body: `${partnerPseudo || 'Ton partenaire'} vient de répondre à la question du jour ! Découvre sa réponse ✨`,
+          data: {
+            url: '/dashboard',
+            type: 'partner-answered',
+            dateKey,
+          },
+          sound: 'default',
+          channelId: 'partner-alerts',
+        } as any,
+        trigger: null,
+      });
+      return true;
+    } catch (err) {
+      console.warn('[Notifications] triggerPartnerAnsweredNotification error:', err);
+      return false;
+    } finally {
+      pendingPartnerNotifyLocks.delete(dateKey);
+    }
+  })();
+
+  pendingPartnerNotifyLocks.set(dateKey, task);
+  return task;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -402,36 +556,42 @@ export async function scheduleDailyReminders(): Promise<void> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export async function checkPartnerAnswerAndSync(): Promise<boolean> {
-  const store = useOnboardingStore.getState();
-  const myUid = store.uid;
-  const partnerUid = store.partnerUid;
-  const partnerPseudo = store.partnerPseudo || 'Ton amour';
-
-  if (!myUid || !partnerUid) return false;
-  const coupleId = [myUid, partnerUid].sort().join('_');
-
-  const today = getLocalDateKey();
-  try {
-    const pAns = await getDoc(doc(db, 'couples', coupleId, 'daily', today, 'answers', partnerUid));
-    if (pAns.exists()) {
-      const lastNotified = await AsyncStorage.getItem(KEY_PARTNER_NOTIFIED_DATE);
-      if (lastNotified !== today) {
-        await AsyncStorage.setItem(KEY_PARTNER_NOTIFIED_DATE, today);
-        await triggerPartnerAnsweredNotification(partnerPseudo);
-      }
-      await syncWidgetData({ partnerAnswered: true });
-
-      const myAns = await getDoc(doc(db, 'couples', coupleId, 'daily', today, 'answers', myUid));
-      if (myAns.exists()) {
-        await markBothAnsweredToday(today);
-        await syncWidgetData({ bothAnswered: true });
-      }
-      return true;
-    }
-  } catch (err) {
-    console.warn('[Notifications] checkPartnerAnswerAndSync error:', err);
+  if (activePartnerSyncPromise) {
+    return activePartnerSyncPromise;
   }
-  return false;
+
+  activePartnerSyncPromise = (async (): Promise<boolean> => {
+    const store = useOnboardingStore.getState();
+    const myUid = store.uid;
+    const partnerUid = store.partnerUid;
+    const partnerPseudo = store.partnerPseudo || 'Ton amour';
+
+    if (!myUid || !partnerUid) return false;
+    const coupleId = [myUid, partnerUid].sort().join('_');
+
+    const today = getLocalDateKey();
+    try {
+      const pAns = await getDoc(doc(db, 'couples', coupleId, 'daily', today, 'answers', partnerUid));
+      if (pAns.exists()) {
+        await triggerPartnerAnsweredNotification(partnerPseudo, today);
+        await syncWidgetData({ partnerAnswered: true });
+
+        const myAns = await getDoc(doc(db, 'couples', coupleId, 'daily', today, 'answers', myUid));
+        if (myAns.exists()) {
+          await markBothAnsweredToday(today);
+          await syncWidgetData({ bothAnswered: true });
+        }
+        return true;
+      }
+    } catch (err) {
+      console.warn('[Notifications] checkPartnerAnswerAndSync error:', err);
+    }
+    return false;
+  })().finally(() => {
+    activePartnerSyncPromise = null;
+  });
+
+  return activePartnerSyncPromise;
 }
 
 // Enregistrement de la tâche en arrière-plan (Background Fetch)

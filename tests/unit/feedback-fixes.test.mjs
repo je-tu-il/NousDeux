@@ -393,3 +393,56 @@ test('login connection loop prevention and mobile web auth stability', async () 
   assert.doesNotMatch(indexSrc, /setUid|hasHydrated|currentUser/);
 
 });
+
+test('shop border cards use corner lock badge, clean crown framing, odd-row spacers, scroll fades, and safe-area ad clearance', async () => {
+  const shopSrc = await read('src/app/shop.tsx');
+  const adBannerSrc = await read('src/components/GoogleAdBanner.tsx');
+
+  // Corner lock badge instead of opaque centered scrim
+  assert.match(shopSrc, /styles\.lockBadge/, 'shop.tsx must render discreet corner lockBadge');
+  assert.doesNotMatch(shopSrc, /lockOverlay/, 'shop.tsx must not obscure previews with a full-cover lockOverlay');
+  assert.doesNotMatch(shopSrc, /cardLocked:\s*\{\s*opacity:\s*0\.65\s*\}/, 'shop.tsx must not heavily dim locked cards');
+
+  // Clean framing for Couronne royale and odd-row grid spacer
+  assert.match(shopSrc, /borderStageCrown/, 'shop.tsx must provide dedicated top-clearance framing for Couronne royale');
+  assert.match(shopSrc, /avatarMiniFramed/, 'shop.tsx must size avatar inside border PNG square opening');
+  assert.match(shopSrc, /__spacer/, 'shop.tsx must pad odd last rows so Couronne royale does not stretch full width');
+
+  // Scroll edge fades and anchored safe-area ad banner
+  assert.match(shopSrc, /topScrollFade/, 'shop.tsx must render topScrollFade below tabs');
+  assert.match(shopSrc, /bottomScrollFade/, 'shop.tsx must render bottomScrollFade at bottom of scroll viewport');
+  assert.match(shopSrc, /bottomAdWrapper/, 'shop.tsx must dock GoogleAdBanner outside padded grid columns');
+  assert.match(adBannerSrc, /useSafeAreaInsets/, 'GoogleAdBanner must respect bottom safe-area insets on Android/iOS');
+});
+
+test('settings screen softens card shadows, spaces danger zone cleanly, harmonizes copy, and prevents scroll clipping', async () => {
+  const settingsSrc = await read('src/app/settings.tsx');
+
+  assert.match(settingsSrc, /Changer la photo/, 'settings.tsx must use consistent infinitive photo CTA');
+  assert.doesNotMatch(settingsSrc, /Appuie pour changer/, 'settings.tsx must replace inconsistent tutoiement CTA');
+  assert.match(settingsSrc, /fieldHeader/, 'settings.tsx must separate pseudo label and character counter cleanly from input border');
+  assert.doesNotMatch(settingsSrc, /marginTop:\s*-14/, 'settings.tsx must not use negative margin that collides counter with border');
+  assert.match(settingsSrc, /dangerCard/, 'settings.tsx must use structured dangerCard spacing and contrast');
+  assert.doesNotMatch(settingsSrc, /borderColor:\s*'red'/, 'settings.tsx must not use harsh raw red border on danger card');
+  assert.match(settingsSrc, /topScrollFade/, 'settings.tsx must render smooth scroll fade edges');
+  assert.match(settingsSrc, /useSafeAreaInsets/, 'settings.tsx must account for bottom safe-area insets');
+});
+
+test('partner answered notification deduplicates concurrent callers and remote pushes without bursting', async () => {
+  const notifSrc = await read('src/lib/notifications.ts');
+  const dashSrc = await read('src/app/dashboard.tsx');
+  const daylinkSrc = await read('src/components/Daylink.tsx');
+  const layoutSrc = await read('src/app/_layout.tsx');
+
+  // Synchronous in-memory lock + deterministic daily identifier
+  assert.match(notifSrc, /pendingPartnerNotifyLocks/, 'notifications.ts must guard concurrent trigger calls with a synchronous lock');
+  assert.match(notifSrc, /notifiedPartnerDates/, 'notifications.ts must track notified dates synchronously in memory');
+  assert.match(notifSrc, /identifier:\s*`nousdeux-partner-answered-\$\{dateKey\}`/, 'notifications.ts must assign a deterministic daily identifier to prevent stacked duplicates');
+  assert.match(notifSrc, /getPresentedNotificationsAsync/, 'notifications.ts must detect already-delivered remote pushes before scheduling a local copy');
+  assert.match(notifSrc, /registerPartnerNotificationListeners/, 'notifications.ts must export push receipt/response listeners');
+  assert.match(layoutSrc, /registerPartnerNotificationListeners/, '_layout.tsx must register partner notification listeners');
+
+  // Callers must delegate atomically instead of racing on AsyncStorage.getItem
+  assert.doesNotMatch(dashSrc, /AsyncStorage\.getItem\(KEY_PARTNER_NOTIFIED_DATE\)/, 'dashboard.tsx must not race on AsyncStorage directly');
+  assert.doesNotMatch(daylinkSrc, /AsyncStorage\.getItem\(KEY_PARTNER_NOTIFIED_DATE\)/, 'Daylink.tsx must not race on AsyncStorage directly');
+});

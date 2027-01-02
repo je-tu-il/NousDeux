@@ -37,13 +37,12 @@ import { syncWidgetData } from '../lib/widgets';
 import {
   sendPartnerAnswerPush,
   triggerPartnerAnsweredNotification,
+  markPartnerAnsweredNotified,
   markQuestionAnsweredToday,
   cancelDailyQuestionReminder,
   markBothAnsweredToday,
   cancelStreakReminder,
-  KEY_PARTNER_NOTIFIED_DATE,
 } from '../lib/notifications';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -301,26 +300,28 @@ export default function Daylink() {
   // ── Listener partenaire — temps réel ─────────────────────────────────────
   useEffect(() => {
     if (!myUid || !partnerUid || !cId) return;
+    let wasAnsweredInSession = false;
     const ref = doc(db, 'couples', cId, 'daily', slotKey, 'answers', partnerUid);
     const unsub = onSnapshot(ref, async (snap) => {
       if (snap.exists()) {
         const decrypted = await safeDecrypt(snap.data(), cId);
         if (decrypted && decrypted.length > 0) {
-          const wasAnswered = partnerHasAnswered;
+          const isFirstDetection = !wasAnsweredInSession;
+          wasAnsweredInSession = true;
           setPartnerHasAnswered(true);
           if (isSubmittedRef.current) {
             setPartnerAnswer(decrypted);
             markBothAnsweredToday(slotKey).catch(() => {});
             cancelStreakReminder().catch(() => {});
           }
-          if (!wasAnswered && Platform.OS !== 'web') {
-            const currentToday = todayKey();
-            AsyncStorage.getItem(KEY_PARTNER_NOTIFIED_DATE).then((already) => {
-              if (already !== currentToday) {
-                AsyncStorage.setItem(KEY_PARTNER_NOTIFIED_DATE, currentToday);
-                void triggerPartnerAnsweredNotification(partnerPseudo);
-              }
-            }).catch(() => {});
+          if (isFirstDetection && Platform.OS !== 'web') {
+            // L'utilisateur est déjà sur l'écran Daylink : on marque le jour notifié
+            // pour éviter tout doublon local quand il revient au dashboard.
+            if (isSubmittedRef.current) {
+              void markPartnerAnsweredNotified(slotKey);
+            } else {
+              void triggerPartnerAnsweredNotification(partnerPseudo, slotKey);
+            }
           }
           if (Platform.OS !== 'web') {
             void syncWidgetData({
@@ -330,6 +331,7 @@ export default function Daylink() {
           }
         }
       } else {
+        wasAnsweredInSession = false;
         setPartnerHasAnswered(false);
         setPartnerAnswer(null);
       }
@@ -339,7 +341,7 @@ export default function Daylink() {
       }
     });
     return () => unsub();
-  }, [myUid, partnerUid, cId, partnerPseudo, partnerHasAnswered]);
+  }, [myUid, partnerUid, cId, partnerPseudo, slotKey]);
 
   // ── Soumettre ma réponse — stockage chiffré temporaire ───────────────────
   const handleSubmit = async () => {

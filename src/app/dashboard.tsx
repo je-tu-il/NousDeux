@@ -22,7 +22,7 @@ import { triggerHaptic } from '@/lib/haptics';
 import { sound } from '@/lib/sound';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Image, ImageBackground, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeInUp, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useLocalDay } from '@/hooks/use-local-day';
 import { useTopInset } from '@/hooks/useTopInset';
@@ -34,7 +34,6 @@ import {
   cancelDailyQuestionReminder,
   markBothAnsweredToday,
   cancelStreakReminder,
-  KEY_PARTNER_NOTIFIED_DATE,
 } from '@/lib/notifications';
 import { getById } from '@/data/questions';
 import { getScheduledQuestionId, getDailyQuestionForDate } from '@/data/scheduledQuestions';
@@ -45,6 +44,7 @@ export default function DashboardScreen() {
   const store = useOnboardingStore((state) => state);
   const { width: windowWidth } = useWindowDimensions();
   const topInset = useTopInset();
+  const insets = useSafeAreaInsets();
   const localDay = useLocalDay();
   const segments = useSegments();
   const redirectGuardRef = useRef<string | null>(null);
@@ -355,12 +355,7 @@ export default function DashboardScreen() {
       } catch {}
 
       if (hasPartnerAnsweredToday) {
-        AsyncStorage.getItem(KEY_PARTNER_NOTIFIED_DATE).then((alreadyDate) => {
-          if (alreadyDate !== tKey) {
-            AsyncStorage.setItem(KEY_PARTNER_NOTIFIED_DATE, tKey);
-            void triggerPartnerAnsweredNotification(partner?.pseudo || 'Ton amour');
-          }
-        }).catch(() => {});
+        void triggerPartnerAnsweredNotification(partner?.pseudo || 'Ton amour', tKey);
       }
 
       if (hasUserAnsweredToday) {
@@ -636,7 +631,14 @@ export default function DashboardScreen() {
     <ImageBackground source={backgroundSource} style={styles.container} resizeMode={backgroundResizeMode} imageStyle={{ objectPosition: windowWidth < 600 ? 'center bottom' : 'center' } as any}>
       <AppLaunchAd />
       <View style={[styles.safeArea, { overflow: 'visible', backgroundColor: 'transparent', paddingTop: topInset }]}> 
-        <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>{/* NOUVEAU HEADER : LinearGradient Mon Profil + Wallet */}
+        <ScrollView
+          style={{ flex: 1, width: '100%' }}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 20 : 12) + 20 },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >{/* NOUVEAU HEADER : LinearGradient Mon Profil + Wallet */}
         <LinearGradient
           colors={[theme.gradientStart, theme.gradientEnd]}
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
@@ -677,7 +679,7 @@ export default function DashboardScreen() {
              Ligne 2: Roulette (flex: 1) + Mini-calendrier (flex: 1.2) côte à côte
              ========================================================================= */
           <>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 0, marginBottom: 12, gap: 10, alignItems: 'stretch' }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 0, marginBottom: 16, gap: 12, alignItems: 'stretch' }}>
               {/* BLOC 1: EN COUPLE AVEC / MODE SOLO */}
               <Pressable 
                 style={{ flex: 1, flexBasis: '100%', backgroundColor: theme.glassBackground, borderRadius: 20, padding: 16, flexDirection: 'row', alignItems: 'center', shadowColor: '#FF9A8B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 10, elevation: 3 }}
@@ -751,7 +753,7 @@ export default function DashboardScreen() {
 
             {/* LIGNE 2 MOBILE: ROULETTE + MINI-CALENDRIER CÔTE À CÔTE */}
             {partner?.coupleId && store.uid && (
-              <View style={{ flexDirection: 'row', marginHorizontal: 0, marginBottom: 16, gap: 10, height: 116, alignItems: 'stretch' }}>
+              <View style={{ flexDirection: 'row', marginHorizontal: 0, marginBottom: 16, gap: 12, height: 116, alignItems: 'stretch' }}>
                 <Animated.View entering={FadeInUp.delay(50).duration(400)} style={{ flex: 1, height: 116 }}>
                   <DailyClaim 
                     compact={true}
@@ -807,7 +809,7 @@ export default function DashboardScreen() {
              Ligne 2: StreakCalendar pleine largeur (fullWidth: true)
              ========================================================================= */
           <>
-            <View style={{ flexDirection: 'row', marginHorizontal: 0, marginBottom: 14, gap: 10, alignItems: 'stretch' }}>
+            <View style={{ flexDirection: 'row', marginHorizontal: 0, marginBottom: 16, gap: 12, alignItems: 'stretch' }}>
               {/* BLOC 1: EN COUPLE AVEC / MODE SOLO */}
               <Pressable 
                 style={{ flex: partner?.coupleId ? 2 : 2.5, backgroundColor: theme.glassBackground, borderRadius: 20, padding: 12, flexDirection: 'row', alignItems: 'center', shadowColor: '#FF9A8B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 10, elevation: 3 }}
@@ -1071,7 +1073,7 @@ export default function DashboardScreen() {
             })}
           </View>
         </View>
-        <GoogleAdBanner />
+        <GoogleAdBanner style={{ marginTop: 16 }} />
         </ScrollView>
 
       {/* â”€â”€ Modal Mon Profil â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
@@ -1277,48 +1279,48 @@ export default function DashboardScreen() {
 }
 
 const getStyles = (theme: any, windowWidth: number = 400) => StyleSheet.create({
-  headerBanner: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 20, borderRadius: 30, marginBottom: 20 },
+  headerBanner: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 18, borderRadius: 24, marginBottom: 16 },
   container: { flex: 1, width: '100%', height: '100%', minHeight: 0, overflow: 'hidden', backgroundColor: 'transparent' },
   safeArea: { flex: 1, width: '100%', maxWidth: windowWidth >= 640 ? 720 : 500, alignSelf: 'center' },
-  scrollContent: { padding: 16, paddingTop: Platform.OS === 'web' ? 20 : 10, paddingBottom: 24 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 },
+  scrollContent: { paddingHorizontal: 16, paddingTop: Platform.OS === 'web' ? 20 : 12, paddingBottom: 24 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 },
   userAvatar: { width: 70, height: 70, borderRadius: 22, borderWidth: 3, borderColor: 'white', overflow: 'hidden' },
   welcome: { fontSize: 28, fontWeight: '900', marginBottom: 6 },
   streak: { fontSize: 16, fontWeight: 'bold' },
   partnerBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.glassBackground, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, alignSelf: 'flex-start' },
   partnerAvatar: { width: 28, height: 28, borderRadius: 10, marginRight: 8, overflow: 'hidden' },
   partnerText: { fontSize: 14, fontWeight: '700', color: theme.text },
-  grid: { flex: 1, gap: 20 },
-  mainCard: { padding: 24, borderRadius: 24, borderWidth: 1, alignItems: 'center', shadowColor: '#FF9A8B', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.1, shadowRadius: 20, elevation: 5 },
-  iconWrapper: { padding: 20, borderRadius: 24, marginBottom: 16, shadowColor: '#FF9A8B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 10 },
-  cardTitle: { fontSize: 22, fontWeight: 'bold', marginBottom: 8 },
-  cardDesc: { fontSize: 14, lineHeight: 22, opacity: 0.8, textAlign: 'center' },
+  grid: { flex: 1, gap: 16 },
+  mainCard: { padding: 22, borderRadius: 22, borderWidth: 1, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
+  iconWrapper: { padding: 18, borderRadius: 22, marginBottom: 14, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.16, shadowRadius: 6 },
+  cardTitle: { fontSize: 21, fontWeight: 'bold', marginBottom: 6 },
+  cardDesc: { fontSize: 14, lineHeight: 21, opacity: 0.8, textAlign: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   halfCardWrapper: { flex: 1 },
-  smallCard: { flexDirection: 'row', padding: 16, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'flex-start', gap: 12, minHeight: 80, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 5 },
+  smallCard: { flexDirection: 'row', padding: 16, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'flex-start', gap: 12, minHeight: 78, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 6, elevation: 2 },
   smallCardTitle: { fontSize: 16, fontWeight: 'bold' },
   lockText: { fontSize: 13, fontWeight: 'bold', opacity: 0.8 },
   
   sectionHeader: { 
-    marginTop: 16, 
-    marginBottom: 14, 
+    marginTop: 4, 
+    marginBottom: 0, 
     alignSelf: 'flex-start',
     backgroundColor: theme.glassBackground,
     paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 14,
+    paddingVertical: 6,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.cardBorder,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
   },
   sectionTitle: { fontSize: 16, fontWeight: '800', color: theme.text, letterSpacing: 0.3 },
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
-  categoryCardWrapper: { width: windowWidth >= 640 ? '31.5%' : '48%', marginBottom: 12 },
-  categoryCard: { flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: 20, borderWidth: 1.5, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 3 },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, columnGap: 12 },
+  categoryCardWrapper: { width: windowWidth >= 640 ? '31.5%' : '48%' },
+  categoryCard: { flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: 20, borderWidth: 1.5, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 5, elevation: 2 },
   categoryCardTitle: { fontSize: 14, lineHeight: 19, flexShrink: 1, fontWeight: '600', color: theme.text },
   partnerAnswerDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#16A34A', borderWidth: 3, borderColor: '#FFFFFF', position: 'absolute', top: 5, right: 5, shadowColor: '#16A34A', shadowOpacity: 0.55, shadowRadius: 5, elevation: 5 },
   settingsButton: { padding: 10 },

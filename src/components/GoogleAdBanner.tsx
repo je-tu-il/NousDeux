@@ -1,20 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GOOGLE_ADS_CONFIG, canFallbackToTestAds, getBannerAdUnitId } from '../constants/ads';
 import { Colors } from '../constants/Colors';
 import { useOnboardingStore } from '../store/onboardingStore';
 
 interface GoogleAdBannerProps {
   style?: any;
+  respectBottomInset?: boolean;
 }
 
-export default function GoogleAdBanner({ style }: GoogleAdBannerProps) {
+export default function GoogleAdBanner({ style, respectBottomInset = true }: GoogleAdBannerProps) {
   const isDarkMode = useOnboardingStore((s) => s.isDarkMode);
   const isPremium = useOnboardingStore((s) => s.isPremium);
+  const insets = useSafeAreaInsets();
   const theme = isDarkMode ? Colors.dark : Colors.light;
   const [adError, setAdError] = useState(false);
   const [useFallbackTest, setUseFallbackTest] = useState(false);
   const webAdRef = useRef<any>(null);
+  const safeBottomPadding = respectBottomInset && Platform.OS !== 'web'
+    ? Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 8) + 6
+    : 0;
 
   // Initialisation AdSense côté Web
   useEffect(() => {
@@ -81,20 +87,22 @@ export default function GoogleAdBanner({ style }: GoogleAdBannerProps) {
     const activeUnitId = useFallbackTest ? testUnitId : primaryUnitId;
 
     return (
-      <View style={[styles.container, style]}>
-        <BannerAdComponent
-          unitId={activeUnitId}
-          size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
-          requestOptions={{ requestNonPersonalizedAdsOnly: true }}
-          onAdFailedToLoad={(err: any) => {
-            console.warn('AdMob banner load error with unitId', activeUnitId, err);
-            if (canFallbackToTestAds() && !useFallbackTest && activeUnitId !== testUnitId) {
-              setUseFallbackTest(true);
-            } else {
-              setAdError(true);
-            }
-          }}
-        />
+      <View style={[styles.container, safeBottomPadding > 0 && { paddingBottom: safeBottomPadding }, style]}>
+        <View style={styles.nativeAdSlot}>
+          <BannerAdComponent
+            unitId={activeUnitId}
+            size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+            requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+            onAdFailedToLoad={(err: any) => {
+              console.warn('AdMob banner load error with unitId', activeUnitId, err);
+              if (canFallbackToTestAds() && !useFallbackTest && activeUnitId !== testUnitId) {
+                setUseFallbackTest(true);
+              } else {
+                setAdError(true);
+              }
+            }}
+          />
+        </View>
       </View>
     );
   }
@@ -107,8 +115,14 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
-    marginBottom: 2,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  nativeAdSlot: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 54,
   },
   testBanner: {
     height: 48,

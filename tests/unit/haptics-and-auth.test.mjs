@@ -62,7 +62,7 @@ test('dashboard provides responsive widget layout and UID switch state isolation
   assert.match(dashSrc, /windowWidth\s*<\s*600/, 'dashboard.tsx must check windowWidth < 600 for responsive layout');
   assert.match(dashSrc, /StreakCalendar[\s\S]*fullWidth=\{false\}/, 'dashboard.tsx must use compact calendar next to roulette on mobile');
   assert.match(dashSrc, /StreakCalendar[\s\S]*fullWidth=\{true\}/, 'dashboard.tsx must use full width calendar on tablet/desktop');
-  assert.match(dashSrc, /gap:\s*10,\s*height:\s*116,\s*alignItems:\s*'stretch'/, 'dashboard.tsx mobile row must fix height to 116dp to prevent roulette elongation');
+  assert.match(dashSrc, /gap:\s*(?:10|12),\s*height:\s*116,\s*alignItems:\s*'stretch'/, 'dashboard.tsx mobile row must fix height to 116dp to prevent roulette elongation');
   assert.match(dailyClaimSrc, /height:\s*compact\s*\?\s*116\s*:\s*76/, 'DailyClaim must bound compact height to 116dp');
   assert.match(dailyClaimSrc, /maxHeight:\s*compact\s*\?\s*116\s*:\s*80/, 'DailyClaim must cap compact maxHeight to 116dp');
 

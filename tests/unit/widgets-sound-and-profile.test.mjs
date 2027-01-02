@@ -19,7 +19,7 @@ test('settings.tsx fixes Mon Profil visibility, contrast, and adds sound & widge
 
   // Check profile fields
   assert.match(settingsSrc, /Mon Profil/, 'Mon Profil title must exist');
-  assert.match(settingsSrc, /Appuie pour changer/, 'Photo change prompt must exist');
+  assert.match(settingsSrc, /Changer la photo/, 'Photo change prompt must use consistent infinitive phrasing');
   assert.match(settingsSrc, /Pseudo/, 'Pseudo label must exist');
   assert.match(settingsSrc, /Âge/, 'Age label must exist');
 
